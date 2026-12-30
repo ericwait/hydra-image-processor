@@ -13,7 +13,7 @@ public:
 					"\n"
 					"\tkernel = This is a one to three dimensional array that will be used to determine neighborhood operations.\n"
 					"\t\tIn this case, the positions in the kernel that do not equal zeros will be evaluated.\n"
-					"\t\tIn other words, this can be viewed as a structuring element for the max neighborhood.\n"
+					"\t\tIn other words, this can be viewed as a structuring element defining the neighborhood used to calculate the entropy.\n"
 					"\n"
 					"\tdevice (optional) = Use this if you have multiple devices and want to select one explicitly.\n"
 					"\t\tSetting this to [] allows the algorithm to either pick the best device and/or will try to split\n"
