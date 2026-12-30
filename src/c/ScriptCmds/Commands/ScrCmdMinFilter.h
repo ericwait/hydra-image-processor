@@ -14,6 +14,7 @@ public:
 					"\tkernel = This is a one to three dimensional array that will be used to determine neighborhood operations.\n"
 					"\t\tIn this case, the positions in the kernel that do not equal zeros will be evaluated.\n"
 					"\t\tIn other words, this can be viewed as a structuring element for the min neighborhood.\n"
+					"\t\tNon-zero kernel values multiply the corresponding pixel values before evaluation (use 0/1 for a plain structuring element).\n"
 					"\n"
 					"\tnumIterations (optional) =  This is the number of iterations to run the min filter for a given position.\n"
 					"\t\tThis is useful for shrinking regions by the shape of the structuring element or for very large neighborhoods.\n"

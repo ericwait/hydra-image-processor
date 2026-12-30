@@ -15,6 +15,7 @@ public:
 		"\tkernel = This is a one to three dimensional array that will be used to determine neighborhood operations.\n"
 		"\t\tIn this case, the positions in the kernel that do not equal zeros will be evaluated.\n"
 		"\t\tIn other words, this can be viewed as the structuring element used for both the dilation and the erosion.\n"
+		"\t\tNon-zero kernel values multiply the corresponding pixel values before evaluation (use 0/1 for a plain structuring element).\n"
 		"\n"
 		"\tnumIterations (optional) =  This is the number of dilations to run, followed by the same number of erosions.\n"
 		"\t\tThe dilate/erode pair is not repeated; all of the dilations are applied before any of the erosions.\n"
