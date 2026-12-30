@@ -317,18 +317,18 @@ def element_wise_difference(
 # Reduction Operations
 # ==============================================================================
 
-def sum(
+def sum_array(
     image: np.ndarray,
     device: Union[int, None] = None
 ) -> float:
     """
-    CPU implementation of sum (placeholder).
+    CPU implementation of sum_array (placeholder).
 
     This function is not yet implemented. Use the CUDA version or contribute
     a NumPy/SciPy implementation.
     """
     raise NotImplementedError(
-        "CPU implementation of sum is not yet available. "
+        "CPU implementation of sum_array is not yet available. "
         "Please use a CUDA-capable device or contribute a NumPy/SciPy implementation."
     )
 
