@@ -44,3 +44,6 @@ wheel.packages = ["src/Python/hydra_image_processor"]
 
 [tool.scikit-build.cmake.define]
 HYDRA_BUILD_TESTS = "OFF"
+# Wheels ship only the Python extension: no static lib, C++ headers, or
+# CMake package config (those are for the vcpkg / C++ install).
+HYDRA_INSTALL_CXX = "OFF"

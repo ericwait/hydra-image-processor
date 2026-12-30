@@ -1,0 +1,16 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(CUDAToolkit)
+if(@HYDRA_USE_OPENMP@)
+    find_dependency(OpenMP COMPONENTS CXX)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/HydraTargets.cmake")
+
+if(TARGET Hydra::HydraCudaStatic AND NOT TARGET Hydra::Hydra)
+    add_library(Hydra::Hydra INTERFACE IMPORTED)
+    target_link_libraries(Hydra::Hydra INTERFACE Hydra::HydraCudaStatic)
+endif()
+
+check_required_components(Hydra)
