@@ -6,26 +6,33 @@ option(USE_PROCESS_MUTEX "Use process-level mutex to guard GPU calls" OFF)
 # the top-level CMakeLists.txt and overridable by conda-forge / developers),
 # so we intentionally do NOT hardcode an architecture list here.
 set(COMMON_INCLUDES
-    $<INSTALL_INTERFACE:include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/hydra/Cuda>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/hydra>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/..>
-    ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES}
+    $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/generated>
 )
 
 set(COMMON_HEADERS
     BufferConversions.h
     CHelpers.h
-    CommandLineProgress.h
     CudaDeviceInfo.h
     CudaDeviceStats.h
     CudaUtilities.h
     CWrapperAutogen.h
     CWrappers.h
     Defines.h
-    ImageChunk.h
     ImageView.h
     KernelGenerators.h
     Vec.h
+)
+
+# Internal driver headers: compiled into the library but NOT installed.
+# ImageChunk.h includes CudaImageContainer.cuh (not installed), so shipping it
+# would leave a non-self-contained header in the public include directory.
+set(COMMON_PRIVATE_HEADERS
+    ImageChunk.h
 )
 
 set(COMMON_CUDA_SOURCES
@@ -95,13 +102,13 @@ endif()
 function(setup_cuda_library LIB_NAME STATIC_OR_SHARED)
     add_library(${LIB_NAME} ${STATIC_OR_SHARED} "")
 
-    target_compile_features(${LIB_NAME} PRIVATE cxx_std_17)
+    target_compile_features(${LIB_NAME} PUBLIC cxx_std_17)
     target_include_directories(${LIB_NAME}
         PUBLIC ${COMMON_INCLUDES}
     )
     
     # Link CUDA static runtime
-    target_link_libraries(${LIB_NAME} PRIVATE CUDA::cudart_static)
+    target_link_libraries(${LIB_NAME} PUBLIC CUDA::cudart_static)
 
     # Link OpenMP libraries
     if(OpenMP_CXX_FOUND)
@@ -121,11 +128,26 @@ function(setup_cuda_library LIB_NAME STATIC_OR_SHARED)
     )
 
     target_sources(${LIB_NAME}
-        PUBLIC ${COMMON_HEADERS}
-        PRIVATE ${COMMON_CUDA_SOURCES} ${COMMON_CPP_SOURCES}
+        PRIVATE ${COMMON_HEADERS}
+        PRIVATE ${COMMON_PRIVATE_HEADERS} ${COMMON_CUDA_SOURCES} ${COMMON_CPP_SOURCES}
     )
 endfunction()
 
 # Setup static and shared libraries
 setup_cuda_library(HydraCudaStatic STATIC)
 # setup_cuda_library(HydraCuda SHARED)
+
+# C++ install: public headers + the exported static library target.
+# install(EXPORT HydraTargets ...) lives in the top-level CMakeLists.txt.
+if(HYDRA_INSTALL_CXX)
+    install(FILES ${COMMON_HEADERS} ImageDimensions.cuh
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/hydra/Cuda
+    )
+
+    install(TARGETS HydraCudaStatic
+        EXPORT HydraTargets
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+endif()

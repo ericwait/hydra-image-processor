@@ -3,6 +3,9 @@
 #include "CudaImageContainer.cuh" 
 #include "Vec.h" 
 
+#include <algorithm>
+#include <cmath>
+
 template <class PixelType>
 __global__ void cudaGetMinMax(PixelType* arrayIn, PixelType* minsOut, PixelType* maxsOut, std::size_t n, PixelType minVal, PixelType maxVal)
 {
@@ -88,7 +91,15 @@ public:
 	void memalloc(std::size_t numValsPerChunk, int& threads, int& blocks)
 	{
 		maxThreads = getKernelMaxThreads(cudaGetMinMax<PixelType>);
-		maxBlocks = (int)ceil((double)numValsPerChunk / ((double)maxThreads * 2.0));
+
+		// The kernel's tree reduction halves the stride each pass, so the block
+		// size must be a power of 2 or elements are silently dropped.
+		int pow2 = 1;
+		while (pow2 * 2 <= maxThreads)
+			pow2 *= 2;
+		maxThreads = pow2;
+
+		maxBlocks = std::max(1, (int)std::ceil((double)numValsPerChunk / ((double)maxThreads * 2.0)));
 
 		HANDLE_ERROR(cudaMalloc((void**)&deviceMins, sizeof(PixelType)*maxBlocks));
 		HANDLE_ERROR(cudaMalloc((void**)&deviceMaxs, sizeof(PixelType)*maxBlocks));
@@ -100,12 +111,16 @@ public:
 		blocks = maxBlocks;
 	}
 
-	void retrieve(PixelType& minVal, PixelType& maxVal)
+	void retrieve(PixelType& minVal, PixelType& maxVal, int numBlocks = -1)
 	{
-		HANDLE_ERROR(cudaMemcpy(hostMins, deviceMins, sizeof(PixelType)*maxBlocks, cudaMemcpyDeviceToHost));
-		HANDLE_ERROR(cudaMemcpy(hostMaxs, deviceMaxs, sizeof(PixelType)*maxBlocks, cudaMemcpyDeviceToHost));
+		// Only the first numBlocks slots were written by the last kernel launch.
+		if (numBlocks < 0)
+			numBlocks = maxBlocks;
 
-		for (int i = 0; i < maxBlocks; ++i)
+		HANDLE_ERROR(cudaMemcpy(hostMins, deviceMins, sizeof(PixelType)*numBlocks, cudaMemcpyDeviceToHost));
+		HANDLE_ERROR(cudaMemcpy(hostMaxs, deviceMaxs, sizeof(PixelType)*numBlocks, cudaMemcpyDeviceToHost));
+
+		for (int i = 0; i < numBlocks; ++i)
 		{
 			if (minVal > hostMins[i])
 				minVal = hostMins[i];
@@ -132,6 +147,9 @@ void cGetMinMax(CudaImageContainer<PixelType>* cudaImage, PixelType& minVal, Pix
 	maxVal = std::numeric_limits<PixelType>::lowest();
 
 	std::size_t numValsPerChunk = cudaImage->getDims().product();
+	if (numValsPerChunk == 0)
+		return;
+
 	int threads, blocks;
 
 	MinMaxMem<PixelType> minMaxMem;
@@ -141,27 +159,27 @@ void cGetMinMax(CudaImageContainer<PixelType>* cudaImage, PixelType& minVal, Pix
 	cudaGetMinMax<<<blocks, threads, sharedMemSize>>>(cudaImage->getImagePointer(), minMaxMem.deviceMins, minMaxMem.deviceMaxs, numValsPerChunk, minMaxMem.initMin, minMaxMem.initMax);
 	DEBUG_KERNEL_CHECK();
 
-	minMaxMem.retrieve(minVal, maxVal);
+	minMaxMem.retrieve(minVal, maxVal, blocks);
 }
 
 template <class PixelType>
-void cGetMinMax(ImageView<PixelType> imageIn, PixelType& minVal, PixelType& maxVal, int device = 0)
+void cGetMinMax(ImageView<PixelType> imageIn, PixelType& minVal, PixelType& maxVal, int device = -1)
 {
-	cudaSetDevice(device);
+	int targetDevice = (device < 0) ? 0 : device;
+	HANDLE_ERROR(cudaSetDevice(targetDevice));
 
 	minVal = std::numeric_limits<PixelType>::max();
 	maxVal = std::numeric_limits<PixelType>::lowest();
 
+	std::size_t numValues = imageIn.getNumElements();
+	if (numValues == 0)
+		return;
+
 	PixelType* deviceBuffer = NULL;
 	MinMaxMem<PixelType> minMaxMem;
 
-	cudaDeviceProp props;
-	cudaGetDeviceProperties(&props, device);
-
 	std::size_t availMem, total;
-	cudaMemGetInfo(&availMem, &total);
-
-	std::size_t numValues = imageIn.getNumElements();
+	HANDLE_ERROR(cudaMemGetInfo(&availMem, &total));
 
 	std::size_t numValsPerChunk = MIN(numValues, (std::size_t)((availMem*MAX_MEM_AVAIL) / sizeof(PixelType)));
 	int threads, maxBlocks;
@@ -174,13 +192,13 @@ void cGetMinMax(ImageView<PixelType> imageIn, PixelType& minVal, PixelType& maxV
 
 		HANDLE_ERROR(cudaMemcpy(deviceBuffer, imageIn.getConstPtr() + startIdx, sizeof(PixelType)*curNumVals, cudaMemcpyHostToDevice));
 
-		int blocks = (int)((double)curNumVals / (threads * 2));
+		int blocks = std::min(maxBlocks, std::max(1, (int)std::ceil((double)curNumVals / ((double)threads * 2.0))));
 		std::size_t sharedMemSize = sizeof(PixelType)*threads * 2;
 
 		cudaGetMinMax<<<blocks, threads, sharedMemSize>>>(deviceBuffer, minMaxMem.deviceMins, minMaxMem.deviceMaxs, curNumVals, minMaxMem.initMin, minMaxMem.initMax);
 		DEBUG_KERNEL_CHECK();
 
-		minMaxMem.retrieve(minVal, maxVal);
+		minMaxMem.retrieve(minVal, maxVal, blocks);
 	}
 
 	HANDLE_ERROR(cudaFree(deviceBuffer));

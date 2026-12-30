@@ -9,7 +9,7 @@ description = "A high-performance, GPU-accelerated (CUDA) image processing libra
 readme = "src/Python/README.md"
 requires-python = ">=3.10"
 license = "BSD-3-Clause"
-license-files = ["license.txt"]
+license-files = ["LICENSE.md"]
 authors = [
     { name = "Eric Wait", email = "info@ericwait.com" },
 ]
@@ -44,3 +44,6 @@ wheel.packages = ["src/Python/hydra_image_processor"]
 
 [tool.scikit-build.cmake.define]
 HYDRA_BUILD_TESTS = "OFF"
+# Wheels ship only the Python extension: no static lib, C++ headers, or
+# CMake package config (those are for the vcpkg / C++ install).
+HYDRA_INSTALL_CXX = "OFF"

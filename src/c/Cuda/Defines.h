@@ -4,6 +4,18 @@
 //Percent of memory that can be used on the device
 const double MAX_MEM_AVAIL = 0.95;
 
+// Device selector sentinels: -1 means use all available GPUs,
+// -2 is reserved for explicit CPU execution (future CPU backend).
+constexpr int HYDRA_DEVICE_CPU = -2;
+
+// Marks functions callable from both host and device code when compiled by nvcc;
+// expands to nothing for plain host compilers.
+#ifdef __CUDACC__
+#define HYDRA_HOST_DEVICE __host__ __device__
+#else
+#define HYDRA_HOST_DEVICE
+#endif
+
 #define NUM_BINS (256)
 #define MAX_KERNEL_DIM (25)
 #define CONST_KERNEL_NUM_EL (MAX_KERNEL_DIM*MAX_KERNEL_DIM*MAX_KERNEL_DIM)

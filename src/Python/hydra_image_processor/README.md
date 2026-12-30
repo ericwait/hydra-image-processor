@@ -4,11 +4,18 @@ A Pythonic wrapper for the Hydra Image Processor C++/CUDA library, providing GPU
 
 ## Installation
 
-The package can be installed in development mode:
+Hydra is distributed through [conda-forge](https://conda-forge.org/):
 
 ```bash
-cd src/Python
-pip install -e .
+conda install -c conda-forge hydra-image-processor
+# or: mamba install -c conda-forge hydra-image-processor
+# or: pixi add hydra-image-processor
+```
+
+To build from source (requires a CUDA toolkit, C++ compiler, CMake, Ninja, `scikit-build-core`, and NumPy), run from the **repository root** where `pyproject.toml` lives:
+
+```bash
+pip install . --no-build-isolation -v
 ```
 
 ## Quick Start
@@ -197,11 +204,10 @@ high_freq = HIP.high_pass_filter(image, sigmas=[3.0, 3.0, 0.0])
 
 ## Requirements
 
-- Python >= 3.9
+- Python >= 3.10
 - NumPy
-- Hydra.pyd (compiled C++/CUDA extension)
-- CUDA-capable GPU (for GPU acceleration)
-- OpenMP DLL (libomp140.x86_64.dll on Windows)
+- Compiled `Hydra` CUDA extension (bundled in the conda-forge package; CUDA runtime is statically linked)
+- CUDA-capable NVIDIA GPU and driver (required to run GPU operations)
 
 ## Contributing
 

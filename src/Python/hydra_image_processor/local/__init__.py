@@ -34,7 +34,7 @@ from .core import (
     element_wise_difference,
 
     # Reduction operations
-    sum as sum_array,
+    sum_array,
     get_min_max,
 
     # Identity/test

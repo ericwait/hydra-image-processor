@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 
 template <typename T>
 void toDevice(T** dst, T* src, std::size_t length)
