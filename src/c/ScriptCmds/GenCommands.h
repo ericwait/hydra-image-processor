@@ -180,12 +180,27 @@
 	#define _SCR_GEN_TYPED_PROTO(InType, Params, CudaFunc)			\
 		IMAGE_PROCESSOR_API void run(_SCR_PRM_SIGNATURE(InType, _PASSTHRU(Params)));
 
-	#define _SCR_GEN_TYPED_IMPL(InType, Params, CudaFunc)			\
+	// Backend selection for each stub. Every SCR_CMD must have a parameter named
+	// `device`; hydraShouldUseCpu() (BackendDispatch.h) decides GPU vs. CPU and
+	// handles the fallback warning / HYDRA_REQUIRE_GPU error.
+	#if defined(HYDRA_CPU_ONLY)
+		#define _SCR_GEN_BACKEND_CALL(Name, Params, CudaFunc)		\
+			hydraShouldUseCpu(device, #Name);						\
+			CpuBackend::CudaFunc(_SCR_PRM_NAME_SEL(Params));
+	#else
+		#define _SCR_GEN_BACKEND_CALL(Name, Params, CudaFunc)		\
+			if (hydraShouldUseCpu(device, #Name))					\
+				CpuBackend::CudaFunc(_SCR_PRM_NAME_SEL(Params));	\
+			else													\
+				CudaFunc(_SCR_PRM_NAME_SEL(Params));
+	#endif
+
+	#define _SCR_GEN_TYPED_IMPL(Name, InType, Params, CudaFunc)		\
 		void run(_SCR_PRM_SIGNATURE(InType, _PASSTHRU(Params)))	\
 		{															\
-			CudaFunc(_SCR_PRM_NAME_SEL(Params));					\
-		}	
-	
+			_SCR_GEN_BACKEND_CALL(Name, _PASSTHRU(Params), CudaFunc)	\
+		}
+
 
 	// This is the prototype stub call that separates the frontend(script)/backend(cuda) modules
 	#define _SCR_GEN_STUB_PROTO(Name, Params, CudaFunc)					\
@@ -205,14 +220,14 @@
 	#define _SCR_GEN_STUB_IMPL(Name, Params, CudaFunc)					\
 		namespace CudaCall_##Name								\
 		{																\
-			_SCR_GEN_TYPED_IMPL(bool, _PASSTHRU(Params), CudaFunc)		\
-			_SCR_GEN_TYPED_IMPL(uint8_t, _PASSTHRU(Params), CudaFunc)	\
-			_SCR_GEN_TYPED_IMPL(uint16_t, _PASSTHRU(Params), CudaFunc)	\
-			_SCR_GEN_TYPED_IMPL(int16_t, _PASSTHRU(Params), CudaFunc)	\
-			_SCR_GEN_TYPED_IMPL(uint32_t, _PASSTHRU(Params), CudaFunc)	\
-			_SCR_GEN_TYPED_IMPL(int32_t, _PASSTHRU(Params), CudaFunc)	\
-			_SCR_GEN_TYPED_IMPL(float, _PASSTHRU(Params), CudaFunc)	\
-			_SCR_GEN_TYPED_IMPL(double, _PASSTHRU(Params), CudaFunc)	\
+			_SCR_GEN_TYPED_IMPL(Name, bool, _PASSTHRU(Params), CudaFunc)		\
+			_SCR_GEN_TYPED_IMPL(Name, uint8_t, _PASSTHRU(Params), CudaFunc)	\
+			_SCR_GEN_TYPED_IMPL(Name, uint16_t, _PASSTHRU(Params), CudaFunc)	\
+			_SCR_GEN_TYPED_IMPL(Name, int16_t, _PASSTHRU(Params), CudaFunc)	\
+			_SCR_GEN_TYPED_IMPL(Name, uint32_t, _PASSTHRU(Params), CudaFunc)	\
+			_SCR_GEN_TYPED_IMPL(Name, int32_t, _PASSTHRU(Params), CudaFunc)	\
+			_SCR_GEN_TYPED_IMPL(Name, float, _PASSTHRU(Params), CudaFunc)	\
+			_SCR_GEN_TYPED_IMPL(Name, double, _PASSTHRU(Params), CudaFunc)	\
 		};
 
 #elif defined(GENERATE_COMMAND_MAP)
@@ -259,6 +274,8 @@
 //   Script-to-cuda stub functions
 #undef _SCR_GEN_STUB
 #undef _SCR_GEN_TYPED_PROTO
+#undef _SCR_GEN_TYPED_IMPL
+#undef _SCR_GEN_BACKEND_CALL
 #undef _SCR_GEN_STUB_IMPL
 
 

@@ -7,11 +7,16 @@
 
 #include "ScriptCmds/ScriptIncludes.h"
 #include "ScriptCmds/HydraConfig.h"
+#include "Cuda/CWrappers.h"
 
 HYDRA_CONFIG_MODULE();
 
 void mexFunction(int nlhs, mxArray* plhs[], int nrhs, const mxArray* prhs[])
 {
+	// Surface library warnings (e.g. CPU fallback) as MATLAB warnings
+	hydraSetWarnCallback([](const char* msg) { mexWarnMsgIdAndTxt("Hydra:cpuFallback", "%s", msg); });
+
+
 	// Require a string as command input.
 	if ( nrhs < 1 || !mxIsChar(prhs[0]) )
 	{

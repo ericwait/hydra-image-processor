@@ -4,6 +4,7 @@
 #include "ScriptCommandDefines.h"
 
 #include "HydraConfig.h"
+#include "Cuda/CWrappers.h"
 
 SCR_COMMAND_CLASSDEF(CheckConfig)
 {
@@ -17,7 +18,9 @@ public:
 		if ( !HydraConfig::validConfig() )
 			Script::errorMsg("Hydra Library configuration was not initialized correctly!");
 
-		hydraConfig = Script::Struct::create(1, {"UseProcessMutex"});
+		hydraConfig = Script::Struct::create(1, {"UseProcessMutex", "RequireGpu", "CpuOnly"});
 		Script::Struct::setVal(hydraConfig, 0, "UseProcessMutex", Script::Converter::fromNumeric(HydraConfig::useProcessMutex()));
+		Script::Struct::setVal(hydraConfig, 0, "RequireGpu", Script::Converter::fromNumeric(hydraRequireGpu()));
+		Script::Struct::setVal(hydraConfig, 0, "CpuOnly", Script::Converter::fromNumeric(hydraIsCpuOnlyBuild()));
 	}
 };

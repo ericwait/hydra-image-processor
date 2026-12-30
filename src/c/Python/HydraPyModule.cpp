@@ -4,6 +4,7 @@
 #define NUMPY_IMPORT_MODULE
 #include "ScriptCmds/ScriptIncludes.h"
 #include "ScriptCmds/HydraConfig.h"
+#include "Cuda/CWrappers.h"
 
 HYDRA_CONFIG_MODULE();
 
@@ -53,6 +54,9 @@ MODULE_INIT_FUNC(Hydra)
 
 	// Support for numpy arrays
 	import_array();
+
+	// Surface library warnings (e.g. CPU fallback) as Python RuntimeWarnings
+	hydraSetWarnCallback([](const char* msg) { PyErr_WarnEx(PyExc_RuntimeWarning, msg, 1); });
 
 	return hydra_module;
 }

@@ -25,6 +25,7 @@
 #include "Vec.h"
 #include "ImageView.h"
 #include "CudaDeviceStats.h"
+#include "BackendDispatch.h"
 
 #include "CWrapperAutogen.h"
 

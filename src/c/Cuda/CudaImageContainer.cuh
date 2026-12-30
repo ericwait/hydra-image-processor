@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Vec.h"
+#include "ImageSample.h"
 
 #include <string>
 #include "CudaUtilities.h"
@@ -38,67 +39,19 @@ public:
         return accessValue(coordinate);
 	}
 
-	__device__ const PixelType& operator()( Vec<std::size_t> coordinate) const
+	// __host__ __device__ (with the const accessValue/getIdx it uses) so the
+	// HYDRA_HOST_DEVICE sampleImageTrilinear template can call it under nvcc.
+	__host__ __device__ const PixelType& operator()( Vec<std::size_t> coordinate) const
 	{
         return accessValue(coordinate);
 	}
 
-	__device__ const PixelType operator()(Vec<float> pos) const
+	// __host__ __device__ so the shared HYDRA_HOST_DEVICE per-pixel evaluators
+	// (src/c/Common/) can call it under nvcc.
+	__host__ __device__ const PixelType operator()(Vec<float> pos) const
 	{
-		Vec<std::size_t> curPos(0);
-		double val = 0;
-		if(pos.floor()==pos)
-		{
-			curPos = Vec<std::size_t>(pos);
-			val = accessValue(curPos);
-			return val;
-		}
-
-		// otherwise linear interpolation is needed
-		// Math example from http://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html#linear-filtering
-
-		Vec<float> betaPos = pos-0.5f;
-		std::size_t i = floor(betaPos.x);
-		std::size_t j = floor(betaPos.y);
-		std::size_t k = floor(betaPos.z);
-		float alpha = betaPos.x-floor(betaPos.x);
-		float beta = betaPos.y-floor(betaPos.y);
-		float gamma = betaPos.z-floor(betaPos.z);
-
-		Vec<std::size_t> minPos(0, 0, 0);
-		curPos = Vec<std::size_t>(i, j, k);
-		if(curPos>=minPos && curPos<roiSizes)
-			val += (1-alpha) * (1-beta)  * (1-gamma) * accessValue(curPos);
-
-		curPos = Vec<std::size_t>(i+1, j, k);
-		if(curPos>=minPos && curPos<roiSizes)
-			val += alpha  * (1-beta)  * (1-gamma) * accessValue(curPos);
-
-		curPos = Vec<std::size_t>(i, j+1, k);
-		if(curPos>=minPos && curPos<roiSizes)
-			val += (1-alpha) *    beta   * (1-gamma) * accessValue(curPos);
-
-		curPos = Vec<std::size_t>(i+1, j+1, k);
-		if(curPos>=minPos && curPos<roiSizes)
-			val += alpha  *    beta   * (1-gamma) * accessValue(curPos);
-
-		curPos = Vec<std::size_t>(i, j, k+1);
-		if(curPos>=minPos && curPos<roiSizes)
-			val += (1-alpha) * (1-beta)  *    gamma  * accessValue(curPos);
-
-		curPos = Vec<std::size_t>(i+1, j, k+1);
-		if(curPos>=minPos && curPos<roiSizes)
-            val += alpha  * (1-beta)  *    gamma  * accessValue(curPos);
-
-		curPos = Vec<std::size_t>(i, j+1, k+1);
-		if(curPos>=minPos && curPos<roiSizes)
-			val += (1-alpha) *    beta   *    gamma  * accessValue(curPos);
-
-		curPos = Vec<std::size_t>(i+1, j+1, k+1);
-		if(curPos>=minPos && curPos<roiSizes)
-			val += alpha  *    beta   *    gamma  * accessValue(curPos);
-
-		return val;
+		// Shared with the CPU backend so both sample identically (see ImageSample.h)
+		return sampleImageTrilinear<PixelType>(*this, pos);
 	}
 
 	__device__ PixelType& operator[](std::size_t idx)
@@ -190,7 +143,7 @@ protected:
 		return image[getIdx(coordinate)];
 	}
 
-	__device__ const PixelType& accessValue(Vec<std::size_t> coordinate) const
+	__host__ __device__ const PixelType& accessValue(Vec<std::size_t> coordinate) const
 	{
 		return image[getIdx(coordinate)];
 	}
@@ -205,7 +158,7 @@ protected:
 		return image[getIdx(idx)];
 	}
 
-	__device__ std::size_t getIdx(Vec<std::size_t> coordinate) const
+	__host__ __device__ std::size_t getIdx(Vec<std::size_t> coordinate) const
 	{
 		coordinate += Vec<std::size_t>(roiStarts);
 
