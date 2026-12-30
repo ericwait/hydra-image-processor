@@ -9,7 +9,7 @@ description = "A high-performance, GPU-accelerated (CUDA) image processing libra
 readme = "src/Python/README.md"
 requires-python = ">=3.10"
 license = "BSD-3-Clause"
-license-files = ["license.txt"]
+license-files = ["LICENSE.md"]
 authors = [
     { name = "Eric Wait", email = "info@ericwait.com" },
 ]
