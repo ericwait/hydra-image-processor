@@ -11,21 +11,38 @@ set(COMMON_INCLUDES
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/..>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/../Common>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/../Cpu>
     $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/generated>
 )
 
+# Public headers that are free of CUDA includes (installed in every build mode).
 set(COMMON_HEADERS
+    BackendDispatch.h
     BufferConversions.h
     CHelpers.h
-    CudaDeviceInfo.h
     CudaDeviceStats.h
-    CudaUtilities.h
     CWrapperAutogen.h
     CWrappers.h
     Defines.h
+    ImageSample.h
     ImageView.h
     KernelGenerators.h
     Vec.h
+)
+
+# Public headers that include <cuda_runtime.h>; not built or installed when
+# HYDRA_CPU_ONLY is ON.
+set(CUDA_ONLY_HEADERS
+    CudaDeviceInfo.h
+    CudaUtilities.h
+)
+
+# Shared host/device headers (HYDRA_HOST_DEVICE); compile under plain C++17
+# as well as nvcc, so they are installed in every build mode.
+set(COMMON_HOST_DEVICE_HEADERS
+    ImageDimensions.cuh
+    KernelIterator.cuh
 )
 
 # Internal driver headers: compiled into the library but NOT installed.
@@ -63,25 +80,54 @@ set(COMMON_CUDA_SOURCES
     CudaSum.cuh
     CudaVarFilter.cuh
     CudaWienerFilter.cuh
-    ImageDimensions.cuh
     Kernel.cuh
-    KernelIterator.cuh
     SeparableMultiplySum.cuh
 )
 
+# Pure C++17 sources shared by the CUDA and CPU-only builds (no CUDA headers).
 set(COMMON_CPP_SOURCES
+    BackendDispatch.cpp
     CHelpers.cpp
+    GaussianKernel.cpp
+    LoGKernel.cpp
+)
+
+# Sources that need the CUDA toolkit (dual GPU+CPU build only).
+set(CUDA_CPP_SOURCES
     CudaDeviceInfo.cpp
     CudaDeviceStats.cpp
     CudaUtilities.cpp
-    GaussianKernel.cpp
     ImageChunk.cpp
-    LoGKernel.cpp
 
     CWrapperAutogen.cu
     CWrappers.cu
     Kernel.cu
     KernelIterator.cu
+)
+
+# CPU backend. The dual build compiles the CPU drivers through
+# CWrapperAutogen.cu; these translation units replace the .cu wrappers when
+# there is no CUDA backend at all.
+set(CPU_HEADERS
+    ../Cpu/CpuElementWiseDifference.h
+    ../Cpu/CpuGetMinMax.h
+    ../Cpu/CpuIdentityFilter.h
+    ../Cpu/CpuMultiplySum.h
+    ../Cpu/CpuNotImplemented.h
+    ../Cpu/CpuSum.h
+)
+
+# Per-pixel kernel bodies (HYDRA_HOST_DEVICE) shared by the CUDA __global__
+# kernels and the CPU drivers. Internal implementation headers: not installed.
+set(COMMON_KERNEL_HEADERS
+    ../Common/ElementWiseDifferenceKernel.h
+    ../Common/IdentityKernel.h
+    ../Common/MultiplySumKernel.h
+)
+
+set(CPU_ONLY_CPP_SOURCES
+    ../Cpu/CpuWrappers.cpp
+    ../Cpu/CpuWrapperAutogen.cpp
 )
 
 # Determine the OpenMP flag based on the compiler
@@ -98,7 +144,9 @@ else()
     message(FATAL_ERROR "Unsupported compiler: ${CMAKE_CXX_COMPILER_ID}")
 endif()
 
-# Function to set up both static and shared CUDA libraries
+# Function to set up both static and shared libraries.
+# With HYDRA_CPU_ONLY the target keeps its name (so bindings and consumers link
+# the same target) but is a pure C++17 library with no CUDA sources or runtime.
 function(setup_cuda_library LIB_NAME STATIC_OR_SHARED)
     add_library(${LIB_NAME} ${STATIC_OR_SHARED} "")
 
@@ -106,31 +154,55 @@ function(setup_cuda_library LIB_NAME STATIC_OR_SHARED)
     target_include_directories(${LIB_NAME}
         PUBLIC ${COMMON_INCLUDES}
     )
-    
-    # Link CUDA static runtime
-    target_link_libraries(${LIB_NAME} PUBLIC CUDA::cudart_static)
-
-    # Link OpenMP libraries
-    if(OpenMP_CXX_FOUND)
-        target_link_libraries(${LIB_NAME} PRIVATE OpenMP::OpenMP_CXX)
-        # Set CUDA-specific compile options
-        target_compile_options(${LIB_NAME} PRIVATE
-            $<$<COMPILE_LANGUAGE:CXX>:${OPENMP_FLAG}>
-            $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=${OPENMP_FLAG}>
-        )
-    endif()
 
     set_target_properties(${LIB_NAME} PROPERTIES
-        CUDA_STANDARD 17
-        CUDA_SEPARABLE_COMPILATION ON
-        CUDA_RESOLVE_DEVICE_SYMBOLS ON
         POSITION_INDEPENDENT_CODE ON
     )
 
     target_sources(${LIB_NAME}
-        PRIVATE ${COMMON_HEADERS}
-        PRIVATE ${COMMON_PRIVATE_HEADERS} ${COMMON_CUDA_SOURCES} ${COMMON_CPP_SOURCES}
+        PRIVATE ${COMMON_HEADERS} ${COMMON_HOST_DEVICE_HEADERS} ${CPU_HEADERS} ${COMMON_KERNEL_HEADERS}
+        PRIVATE ${COMMON_CPP_SOURCES}
     )
+
+    if(HYDRA_CPU_ONLY)
+        # PUBLIC so the bindings and downstream consumers see the same define
+        target_compile_definitions(${LIB_NAME} PUBLIC HYDRA_CPU_ONLY)
+
+        if(OpenMP_CXX_FOUND)
+            target_link_libraries(${LIB_NAME} PRIVATE OpenMP::OpenMP_CXX)
+            target_compile_options(${LIB_NAME} PRIVATE
+                $<$<COMPILE_LANGUAGE:CXX>:${OPENMP_FLAG}>
+            )
+        endif()
+
+        target_sources(${LIB_NAME}
+            PRIVATE ${CPU_ONLY_CPP_SOURCES}
+        )
+    else()
+        # Link CUDA static runtime
+        target_link_libraries(${LIB_NAME} PUBLIC CUDA::cudart_static)
+
+        # Link OpenMP libraries
+        if(OpenMP_CXX_FOUND)
+            target_link_libraries(${LIB_NAME} PRIVATE OpenMP::OpenMP_CXX)
+            # Set CUDA-specific compile options
+            target_compile_options(${LIB_NAME} PRIVATE
+                $<$<COMPILE_LANGUAGE:CXX>:${OPENMP_FLAG}>
+                $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=${OPENMP_FLAG}>
+            )
+        endif()
+
+        set_target_properties(${LIB_NAME} PROPERTIES
+            CUDA_STANDARD 17
+            CUDA_SEPARABLE_COMPILATION ON
+            CUDA_RESOLVE_DEVICE_SYMBOLS ON
+        )
+
+        target_sources(${LIB_NAME}
+            PRIVATE ${CUDA_ONLY_HEADERS}
+            PRIVATE ${COMMON_PRIVATE_HEADERS} ${COMMON_CUDA_SOURCES} ${CUDA_CPP_SOURCES}
+        )
+    endif()
 endfunction()
 
 # Setup static and shared libraries
@@ -140,9 +212,16 @@ setup_cuda_library(HydraCudaStatic STATIC)
 # C++ install: public headers + the exported static library target.
 # install(EXPORT HydraTargets ...) lives in the top-level CMakeLists.txt.
 if(HYDRA_INSTALL_CXX)
-    install(FILES ${COMMON_HEADERS} ImageDimensions.cuh
+    install(FILES ${COMMON_HEADERS} ${COMMON_HOST_DEVICE_HEADERS}
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/hydra/Cuda
     )
+
+    # These include <cuda_runtime.h>, so they are useless without a CUDA toolkit
+    if(NOT HYDRA_CPU_ONLY)
+        install(FILES ${CUDA_ONLY_HEADERS}
+            DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/hydra/Cuda
+        )
+    endif()
 
     install(TARGETS HydraCudaStatic
         EXPORT HydraTargets

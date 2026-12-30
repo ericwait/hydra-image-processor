@@ -22,6 +22,16 @@
 #include "CudaWienerFilter.cuh"
 #include "CudaNLMeans.cuh"
 
+// CPU drivers the generated stubs dispatch to (CpuBackend::*)
+#include "Cpu/CpuElementWiseDifference.h"
+#include "Cpu/CpuGetMinMax.h"
+#include "Cpu/CpuIdentityFilter.h"
+#include "Cpu/CpuMultiplySum.h"
+#include "Cpu/CpuSum.h"
+
+// Placeholders for the ops whose CPU drivers have not landed yet
+#include "Cpu/CpuNotImplemented.h"
+
 // Autogenerate all stub calls to cuda backends
 #define GENERATE_PROC_STUBS
 #include "ScriptCmds/GenCommands.h"

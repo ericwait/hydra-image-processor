@@ -1,7 +1,9 @@
 @PACKAGE_INIT@
 
 include(CMakeFindDependencyMacro)
-find_dependency(CUDAToolkit)
+if(NOT @HYDRA_CPU_ONLY@)
+    find_dependency(CUDAToolkit)
+endif()
 if(@HYDRA_USE_OPENMP@)
     find_dependency(OpenMP COMPONENTS CXX)
 endif()

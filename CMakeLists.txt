@@ -1,11 +1,16 @@
 cmake_minimum_required(VERSION 3.23)
 
+# CPU-only builds need no CUDA toolkit: the CUDA language is never enabled and
+# HydraCudaStatic is built as a pure C++17 library (see src/c/Cuda/CMakeLists.txt).
+# Declared before project() because it selects the project languages.
+option(HYDRA_CPU_ONLY "Build CPU backend only (no CUDA toolkit required)" OFF)
+
 # Default GPU architectures when the caller doesn't specify any.
 # 'all-major' (requires CMake >= 3.23) targets all major real architectures
 # supported by the toolkit, plus PTX of the newest for forward compatibility.
 # conda-forge overrides this via CMAKE_ARGS; developers can override with
 # -DCMAKE_CUDA_ARCHITECTURES=... (e.g. "native" for a single local GPU).
-if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
+if(NOT HYDRA_CPU_ONLY AND NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
     set(CMAKE_CUDA_ARCHITECTURES "all-major" CACHE STRING "CUDA architectures to build for")
 endif()
 
@@ -17,7 +22,11 @@ if(NOT CMAKE_MATCH_1)
 endif()
 set(HYDRA_VERSION "${CMAKE_MATCH_1}")
 
-project(HydraImageProcessor VERSION ${HYDRA_VERSION} LANGUAGES C CXX CUDA)
+if(HYDRA_CPU_ONLY)
+    project(HydraImageProcessor VERSION ${HYDRA_VERSION} LANGUAGES C CXX)
+else()
+    project(HydraImageProcessor VERSION ${HYDRA_VERSION} LANGUAGES C CXX CUDA)
+endif()
 
 # CACHE so -DHYDRA_MODULE_NAME=HIP (used by the MATLAB CI) can override it;
 # a plain set() would silently shadow the command-line value.
@@ -42,7 +51,9 @@ if (HYDRA_BUILD_TESTS)
 endif()
 
 # Use CMake's modern FindCUDAToolkit module
-find_package(CUDAToolkit REQUIRED)
+if(NOT HYDRA_CPU_ONLY)
+    find_package(CUDAToolkit REQUIRED)
+endif()
 
 # Find OpenMP - uses llvm-openmp from conda-forge on Windows
 find_package(OpenMP)
@@ -116,6 +127,8 @@ if(HYDRA_INSTALL_CXX)
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/hydra/mph
     )
 
+    # hydra-config.cmake.in reads @HYDRA_USE_OPENMP@ and @HYDRA_CPU_ONLY@
+    # (the latter decides whether consumers must find the CUDA toolkit).
     configure_package_config_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/cmake/hydra-config.cmake.in"
         "${CMAKE_CURRENT_BINARY_DIR}/hydra-config.cmake"
