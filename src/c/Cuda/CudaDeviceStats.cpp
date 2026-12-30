@@ -2,6 +2,7 @@
 #include "CudaUtilities.h"
 
 #include <cuda_runtime.h>
+#include <cstdio>
 
 int cDeviceStats(DevStats** stats)
 {
@@ -55,7 +56,7 @@ bool checkFreeMemory(std::size_t needed, int device, bool throws/*=false*/)
 		if (throws)
 		{
 			char buff[255];
-			sprintf(buff, "Out of CUDA Memory!\nNeed: %zu\nHave: %zu\n", needed, free);
+			std::snprintf(buff, sizeof(buff), "Out of CUDA Memory!\nNeed: %zu\nHave: %zu\n", needed, free);
 			throw std::runtime_error(buff);
 		}
 		return false;

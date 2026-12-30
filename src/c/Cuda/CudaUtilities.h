@@ -6,6 +6,7 @@
 
 #include <cuda_runtime.h>
 #include <stdio.h>
+#include <cstdio>
 #include <stdexcept>
 #include <vector>
 #include <cuda_occupancy.h>
@@ -37,7 +38,7 @@ static void HandleError( cudaError_t err, const char *file, int line )
 	if (err != cudaSuccess) 
 	{
 		char errorMessage[255];
-		sprintf(errorMessage, "%s in %s at line %d\n", cudaGetErrorString( err ),	file, line );
+		std::snprintf(errorMessage, sizeof(errorMessage), "%s in %s at line %d\n", cudaGetErrorString( err ),	file, line );
 		throw std::runtime_error(errorMessage);
 	}
 }
