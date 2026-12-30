@@ -23,10 +23,16 @@ set(COMMON_HEADERS
     CWrapperAutogen.h
     CWrappers.h
     Defines.h
-    ImageChunk.h
     ImageView.h
     KernelGenerators.h
     Vec.h
+)
+
+# Internal driver headers: compiled into the library but NOT installed.
+# ImageChunk.h includes CudaImageContainer.cuh (not installed), so shipping it
+# would leave a non-self-contained header in the public include directory.
+set(COMMON_PRIVATE_HEADERS
+    ImageChunk.h
 )
 
 set(COMMON_CUDA_SOURCES
@@ -123,7 +129,7 @@ function(setup_cuda_library LIB_NAME STATIC_OR_SHARED)
 
     target_sources(${LIB_NAME}
         PRIVATE ${COMMON_HEADERS}
-        PRIVATE ${COMMON_CUDA_SOURCES} ${COMMON_CPP_SOURCES}
+        PRIVATE ${COMMON_PRIVATE_HEADERS} ${COMMON_CUDA_SOURCES} ${COMMON_CPP_SOURCES}
     )
 endfunction()
 
