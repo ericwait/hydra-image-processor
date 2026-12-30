@@ -22,36 +22,48 @@ The project consists of a core C++/CUDA library with bindings for:
 *   `src/c/Mex`: C++ source for the MATLAB MEX interface.
 *   `src/Python`: Source code for the Python package (`hydra_image_processor`).
 *   `src/MATLAB`: MATLAB toolbox code and wrappers.
-*   `recipe/`: Conda build recipe (`meta.yaml`, `build.sh`, `bld.bat`).
-*   `.github/workflows`: CI/CD workflows for building and publishing.
+*   `.github/workflows`: CI/CD workflows (`ci.yml`, `release.yml`, `matlab-multibuild.yml`).
+
+The conda-forge recipe lives in the external
+`conda-forge/hydra-image-processor-feedstock` repository; there is no in-repo `recipe/`.
 
 ## Building and Running
 
 ### Prerequisites
 
-*   NVIDIA GPU with CUDA support.
-*   CUDA Toolkit (11.x or newer recommended).
-*   CMake (3.22+).
+*   NVIDIA GPU with CUDA support (at runtime; CI builds without a GPU).
+*   CUDA Toolkit (12.x or 13.x; `nvcc` required to build).
+*   CMake (3.23+) and Ninja (or Visual Studio generator on Windows).
 *   C++ Compiler (MSVC on Windows, GCC/Clang on Linux).
-*   Python 3.9+.
+*   Python 3.10+.
 
 ### Python Build (Local Development)
 
-To build and install the Python package locally:
+To build and install the Python package locally from the repository root:
 
 ```bash
-# Navigate to the project root
-cd E:\programming\hydra-image-processor
-
 # This project uses scikit-build-core: `pip install` drives CMake, compiles the
 # CUDA extension, and installs the package.
-pip install .
+pip install . --no-build-isolation -v
 ```
 
-Alternatively, using the provided CMake presets:
+For fast local iteration targeting a single GPU architecture (e.g. `86` or `native`):
 
 ```bash
-cmake --preset dev
+CMAKE_ARGS="-DCMAKE_CUDA_ARCHITECTURES=native" pip install . --no-build-isolation -v
+```
+
+Alternatively, using the Visual Studio CMake preset defined in `CMakePresets.json`:
+
+```bash
+cmake --preset VS64
+cmake --build --preset VS64-debug
+```
+
+Or with Ninja directly:
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_CUDA_ARCHITECTURES=native
 cmake --build build --config Release --target HydraPy
 ```
 
@@ -75,4 +87,8 @@ The MATLAB toolbox is built using the `.prj` file:
 
 *   **Hybrid Implementation**: The Python package uses a "GPU-first, CPU-fallback" pattern. Wrappers in `src/Python/hydra_image_processor/core.py` try to call the compiled CUDA module and catch exceptions to fall back to local CPU implementations.
 *   **Chunking Strategy**: Large images are automatically split into chunks that fit in GPU memory. This logic is handled in the C++ core (`ImageChunk.cpp`).
-*   **Packaging**: The Python package includes the compiled extension binary (`.pyd` or `.so`) and required DLLs (like `libomp`) to ensure portability.
+*   **Packaging**: The Python wheel includes the compiled extension binary (`Hydra.pyd` or `Hydra.so`) linked against the static CUDA runtime (`cudart_static`) plus top-level `HIP` and `Hydra` compatibility shims. No manual `libomp` DLL copy is performed.
+*   **Testing**: GitHub CI runners have no GPU and only verify builds and imports. Run GPU accuracy tests locally after `git lfs pull`:
+    *   C++: `ctest --test-dir build --output-on-failure` (target `test_accuracy`).
+    *   Python: `python src/Python/Test/test_accuracy.py` (release gate; see `TESTING.md`).
+*   **Branching**: `develop` is the integration branch; cut `feature/*` branches from `develop`, PR back into `develop`, and open a `develop` -> `main` PR for releases (see `CONTRIBUTING.md`).

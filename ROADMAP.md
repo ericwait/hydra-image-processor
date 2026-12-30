@@ -2,7 +2,7 @@
 
 This document assesses how far the current implementation is from the project's ideals and lays out the agreed plan of record:
 five ordered steps, plus later phases, executed on feature branches that PR into `develop`.
-It was last grounded against the codebase in July 2026 (commit `c7f1f07`); file paths and claims reference that state.
+It was last updated after the `v4.0.0` release and `develop` (`c42cdb7`) cleanup pass (Step 1 packaging shipped ahead of parts of Step 0).
 The re-arrangeable operation backlog referenced by Step 5 lives in [BACKLOG.md](BACKLOG.md).
 
 ## Vision
@@ -33,7 +33,7 @@ and **throughput features** (no FFT, no cross-call GPU residency, no GPU-direct 
 
 | Goal | Current state | Distance |
 | --- | --- | --- |
-| conda / mamba / pixi / uv | Working-ish recipe with Windows-only CI uploading to an anaconda.org channel. Not on conda-forge. Nothing on PyPI, so uv has nothing to install. Known bugs listed in Step 0. | Medium |
+| conda / mamba / pixi / uv | **Shipped for conda/mamba/pixi (`v4.0.0`)** via `conda-forge/hydra-image-processor-feedstock`, `scikit-build-core`, `ci.yml`, and `release.yml`. PyPI sdist was intentionally skipped; `pip`/`uv` wait for Step 3 CPU wheels. | Small (Step 3 CPU wheels) |
 | vcpkg / conan | Unmerged `feature/vcpkg` branch has near-complete CMake install/export and a port skeleton with a `SHA512 0` placeholder. Mainline has zero `install()` rules, no `project(VERSION)`. | Medium — salvage and finish |
 | CPU fallback | C++: none — the build fails without the CUDA toolkit. Python: 100% `NotImplementedError` stubs. MATLAB: ~14/19 real toolbox fallbacks, but with divergent boundary behavior. | Medium — the dispatch seam makes it tractable |
 | Pipelining (vRAM residency) | Every API call is a full upload-compute-download round trip. Composites (Closure, Gaussian, LoG) already ping-pong on-device within one call, but nothing survives across calls. | Medium-far |
@@ -42,14 +42,11 @@ and **throughput features** (no FFT, no cross-call GPU residency, no GPU-direct 
 | Non-NVIDIA GPU | Raw CUDA everywhere; zero OpenCL/SYCL/HIP references. The only backend seam is the generated `CudaCall_<Name>::run` stubs calling CUDA drivers directly. | Far — deliberately deferred (later phase) |
 | GPU-direct disk I/O | The C++ core has zero file I/O by design (in-memory `ImageView` only). No GDS/nvImageCodec/nvTIFF references. | Far — and of questionable value (later phase) |
 
-Cross-cutting problems the path below fixes along the way:
+Cross-cutting status notes:
 
-- **Version chaos**: `pyproject.toml`, `recipe/meta.yaml`, and `vcpkg.json` say 0.1.0; the MATLAB `.prj` says 3.1.2;
-  git tags reach v3.15; CMake declares no version.
-  Decision: continue the 3.x lineage — the packaging-era relaunch is **v4.0.0**.
-- **CI has never executed a filter**: all runners are GPU-less GitHub-hosted machines, so accuracy tests always skip.
-  The CPU backend (Step 3) fixes this permanently.
-- **Test data weight**: `test_data/` is ~435 MB of Git-LFS TIFFs — a CI bandwidth hazard as jobs multiply.
+- **Version single-source (resolved differently than originally drafted)**: `pyproject.toml` is the canonical version (`4.0.0`), read at runtime via `importlib.metadata` and enforced by `release.yml` (tag == `pyproject.toml` version). A separate root `VERSION` file was not created; CMake `project(VERSION)` remains pending the `feature/vcpkg` salvage.
+- **CI status**: `ci.yml` gates Windows + Linux CUDA builds (`lfs: false`) and runs import smoke tests; `matlab-multibuild.yml` overhaul and smoke tests are in flight in **PR #11** (`feature/matlab-ci`); Python 3.15 `Development.Module` fix is in **PR #12**. CI runners are still GPU-less until the CPU backend (Step 3) lands.
+- **Test data weight**: `test_data/` is ~435 MB of Git-LFS TIFFs; `ci.yml` already uses `lfs: false`.
 
 ## Development workflow
 
@@ -81,13 +78,12 @@ Later:  C ABI ──► C# + NuGet;  non-NVIDIA GPU assessment;  GPU-direct disk
 
 Effort key (solo-maintainer scale): **S** = days, **M** = 1-3 weeks, **L** = 1-2 months, **XL** = a quarter or more.
 
-## Step 0 — Foundations (~2-3 weeks; prerequisite for everything)
+## Step 0 — Foundations (mostly complete; `feature/vcpkg` salvage remaining)
 
-All items are S unless noted.
+Status as of `v4.0.0` + post-release cleanup:
 
-- **Branch reset**: fast-forward `develop` to the current working HEAD, commit this roadmap and `BACKLOG.md` there,
-  retire the `conda-forge` branch name. `main` waits for the v4.0.0 release.
-- **Salvage `feature/vcpkg` by file, not by merge** (M).
+- **[Done] Branch reset**: `develop` is the integration branch (`feature/*` -> `develop` -> `main`), `v4.0.0` is tagged on `main`, and the old `conda-forge` dev branch name is retired.
+- **[Open] Salvage `feature/vcpkg` by file, not by merge** (M).
   It diverged from the same commit as the current work and both sides modified the CMakeLists files, so a merge is all conflicts.
   Take verbatim: `cmake/hydra-config.cmake.in`; `src/c/Version.h.in` (adapt `@GITVERSION_*@` placeholders to `@PROJECT_VERSION*@`);
   `ports/hydra/vcpkg.json`, `ports/hydra/portfile.cmake`, and `scripts/update-vcpkg-files.py` (parked until Step 2).
@@ -95,62 +91,34 @@ All items are S unless noted.
   `configure_package_config_file` + `write_basic_package_version_file`, `install(EXPORT HydraTargets NAMESPACE Hydra::)`,
   and headers installed to `include/hydra`.
   Skip `.gitversion.yml` and the self-hosted `hydra-ci.yml` (documented later as an option).
-- **Single-source the version**: a plain-text `VERSION` file at repo root containing `4.0.0`.
-  Git-derived schemes (GitVersion, setuptools_scm) fail exactly where packaging needs them:
-  conda-forge and vcpkg build from GitHub tarballs that contain no `.git` directory.
-  Consumers: CMake reads it into `project(VERSION)` and configures `Version.h.in`;
-  `pyproject.toml` via scikit-build-core's regex metadata provider (Step 1); `meta.yaml` via Jinja `load_file_regex`;
-  the MATLAB `.prj` is patched by the release workflow.
-  A CI guard asserts git tag == `VERSION` on every tag push.
-- **Fix the known recipe bugs**: add the missing backslash continuations in `recipe/build.sh`
-  (today only the first line of the cmake invocation runs on Linux);
-  replace the phantom `python -m unittest src/Python/Test/test_accuracy.py` test with import checks;
-  fix `about.home`/`dev_url` (they point at `zfphil`, not `ericwait`).
-- **License/metadata cleanup**: keep `LICENSE.md` as canonical, delete the duplicate `license.txt`,
-  pick one author email everywhere, and add build-from-source instructions to `readme.md`
-  (required for registry reviews anyway).
-- **Small code prep for Step 3**: fix the `sum_array`/`sum` binding bug in `src/Python/hydra_image_processor/core.py`
-  (the fallback path raises `AttributeError` instead of the intended `NotImplementedError`);
-  reserve `HYDRA_DEVICE_CPU = -2` in `src/c/Cuda/Defines.h` (`-1` already means "all GPUs");
-  add a `HYDRA_HOST_DEVICE` macro (`__host__ __device__` under `__CUDACC__`, empty otherwise).
-- **Make the CUDA arch list a cache variable** (`HYDRA_CUDA_ARCHITECTURES`):
-  mainline pins `75;86;89;120` while `feature/vcpkg` changed it to `89;90;103;121` —
-  keep the mainline list as default and let packagers override.
+- **[Done — revised] Single-source the version**: `pyproject.toml` (`[project].version = "4.0.0"`) became the single source of truth instead of a separate root `VERSION` file.
+  `hydra_image_processor.__version__` reads installed package metadata; `release.yml` asserts git tag == `pyproject.toml` version on every tag push.
+  (CMake `project(VERSION)` / `Version.h.in` and MATLAB `.prj` patching still remain — PR #11 handles programmatic `.prj`/toolbox versioning.)
+- **[Done — superseded] Fix the known recipe bugs**: the in-repo `recipe/` and anaconda.org upload workflow were retired in `v4.0.0`.
+  Distribution now goes solely through `conda-forge/hydra-image-processor-feedstock` as a patch-free `pip install .` wrapper.
+- **[Done] License/metadata cleanup**: `LICENSE.md` is canonical (preserving both 2018 and 2020 copyright lines), duplicate `license.txt` removed,
+  `pyproject.toml` points to `LICENSE.md`, and build-from-source instructions are in `readme.md` and `CONTRIBUTING.md`.
+- **[Done] Small code prep for Step 3**: renamed `local.core.sum` to `sum_array` (avoiding shadowing Python's builtin `sum` and matching `local/__init__.py`);
+  reserved `HYDRA_DEVICE_CPU = -2` and added `HYDRA_HOST_DEVICE` in `src/c/Cuda/Defines.h`.
+- **[Done] Configurable CUDA arch list**: root `CMakeLists.txt` defines `CMAKE_CUDA_ARCHITECTURES` as a cache variable defaulting to `all-major` so packagers and developers can override it (e.g. `75`, `86`, `native`).
 
-## Step 1 — conda / mamba / pixi / uv, with a documented update process
+## Step 1 — conda / mamba / pixi / uv, with a documented update process (shipped in `v4.0.0`)
 
-**Goal**: a user can `conda install`/`mamba install`/`pixi add` a GPU build, `uv pip install` an sdist,
-and the maintainer can publish an update with one tag push.
+**Goal**: a user can `conda install`/`mamba install`/`pixi add` a GPU build, and the maintainer can publish an update with one tag push.
 
-- **Python build integration — scikit-build-core** (L). The prerequisite for everything Python-facing.
-  Move `pyproject.toml` to the repo root and let `pip install .` / `uv pip install .` drive the top-level CMake.
-  Add `install(TARGETS HydraPy ...)` and stop writing build products into the source tree
-  (today `src/c/Python/CMakeLists.txt` drops `Hydra.pyd/.so` into `src/Python/hydra_image_processor/`
-  and `MANIFEST.in` bundles whatever is lying around —
-  a `pip install .` without a prior manual CMake build yields an importable-but-nonfunctional package).
-  Standardize on `find_package(Python COMPONENTS Interpreter Development.Module NumPy)`
-  (scikit-build-core hints the `Python` find module, not `Python3`).
-- **PyPI / uv story, sequenced honestly**: publish the **sdist** now — `uv pip install hydra-image-processor` works
-  but compiles from source and requires the CUDA toolkit locally; document this loudly.
+- **[Done] Python build integration — scikit-build-core** (L).
+  `pyproject.toml` lives at the repo root, `pip install .` drives the top-level CMake, and `install(TARGETS HydraPy ...)` packages the extension plus top-level `HIP`/`Hydra` shims.
+  Follow-up in flight: **PR #12** switches `find_package(Python3)` to `Development.Module` / `Python3::Module` for Python 3.15 compatibility on conda-forge.
+- **[Revised] PyPI / uv story**: PyPI sdist was intentionally **skipped** (`readme.md` states `pip`/`uv` are not currently supported; conda/mamba/pixi are the supported channels).
   **No CUDA wheels on PyPI** (GB-class, ABI-fragile, a maintenance treadmill).
-  CPU-only wheels via cibuildwheel are an explicit **Step 3 deliverable** that upgrades uv users to binary installs.
-  Until then, the documented binary path is conda/mamba/pixi.
-- **conda-forge feedstock** (M + review latency).
-  Changes vs the current recipe: GitHub release tarball URL + `sha256` instead of `source: path: ..`
-  (needs the first v4.0.0 release); `{{ compiler('cuda') }}` / `{{ compiler('cxx') }}` / `{{ stdlib("c") }}` conventions;
-  imports-only tests for the GPU variant (conda-forge CI has no GPUs — building CUDA packages there is standard).
-  Submit linux-64 first, win-64 as a follow-up.
-  The CPU variant (`cuda_compiler_version: [None, 12.x]` matrix) is a **Step 3 deliverable**.
-  Interim: keep the anaconda.org channel healthy (fix CI trigger branches, add ubuntu to the matrix once `build.sh` is fixed).
-  mamba and pixi consume conda-forge automatically; add a root `pixi.toml` with dev/test tasks as contributor convenience (S).
-- **Release automation + documentation** (M): one `release.yml` on `v*` tags —
-  guard (tag == `VERSION`), GitHub Release with notes, conda build + anaconda.org upload
-  (until the feedstock's bot takes over), sdist to PyPI via trusted publishing,
-  `.mltbx` build with `.prj` version patched from `VERSION`.
-  Write **`RELEASING.md`**: the exact update process (bump `VERSION`, update changelog, tag, what automation does,
-  what to verify afterward, how conda-forge/vcpkg pick up the release). "Easy to update" is a deliverable, not a hope.
-- **LFS bandwidth**: default `lfs: false` in checkouts; one dedicated data-test job restoring LFS objects
-  from `actions/cache`; longer term, move test data to a GitHub Release asset or Zenodo.
+  CPU-only wheels via cibuildwheel remain an explicit **Step 3 deliverable** that will add binary `pip`/`uv` installs.
+- **[Done] conda-forge feedstock**: `v4.0.0` ships via `conda-forge/hydra-image-processor-feedstock` (Windows + Linux); in-repo `recipe/` and anaconda.org upload were retired.
+  The CPU variant (`cuda_compiler_version: [None, 12.x/13.x]` matrix) remains a **Step 3 deliverable**.
+  An optional root `pixi.toml` for contributor dev/test tasks has not been added yet.
+- **[Done — revised] Release automation + documentation**: `.github/workflows/release.yml` validates tag == `pyproject.toml` version and creates the GitHub Release; conda-forge's autotick bot opens the feedstock bump PR.
+  The release and verification process is documented in `CONTRIBUTING.md` and `TESTING.md` (instead of a separate `RELEASING.md`).
+  MATLAB `.mltbx` packaging + smoke tests are being rebuilt in **PR #11** (`feature/matlab-ci`).
+- **[Done] LFS bandwidth**: `ci.yml` checks out with `lfs: false`. Long-term option remains moving test data to a GitHub Release asset or Zenodo.
 
 ## Step 2 — vcpkg / conan
 
