@@ -86,7 +86,63 @@ bool test_min_max()
     
     TEST_ASSERT_MSG(minVal == 0, "Minimum value should be 0");
     TEST_ASSERT_MSG(maxVal == 255, "Maximum value should be 255");
-    
+
+    // Non-zero minimum: values strictly in [10, 209]. Catches reads of
+    // unwritten (zeroed) device slots leaking into the result.
+    {
+        ImageOwner<uint8_t> im(0, dims, 1, 1);
+        for(size_t i=0; i<im.getNumElements(); ++i) im.getPtr()[i] = (uint8_t)(10 + (i % 200));
+
+        uint8_t mn = 0, mx = 0;
+        CudaCall_GetMinMax::run(im, mn, mx, 0);
+
+        TEST_ASSERT_MSG(mn == 10, "Minimum value should be 10 for [10, 209] data");
+        TEST_ASSERT_MSG(mx == 209, "Maximum value should be 209 for [10, 209] data");
+    }
+
+    // Small image (1024 elements, fewer than 2 * maxThreads). Catches the
+    // block count truncating to 0.
+    {
+        Vec<std::size_t> smallDims = {16, 16, 4};
+        ImageOwner<uint8_t> im(0, smallDims, 1, 1);
+        for(size_t i=0; i<im.getNumElements(); ++i) im.getPtr()[i] = (uint8_t)(10 + (i % 200));
+
+        uint8_t mn = 0, mx = 0;
+        CudaCall_GetMinMax::run(im, mn, mx, 0);
+
+        TEST_ASSERT_MSG(mn == 10, "Minimum value should be 10 for small [10, 209] image");
+        TEST_ASSERT_MSG(mx == 209, "Maximum value should be 209 for small [10, 209] image");
+    }
+
+    // Odd, non-power-of-2 element count (1105) with signed float data. The
+    // extremes sit in the last elements so a dropped tail is detected.
+    {
+        Vec<std::size_t> oddDims = {17, 13, 5};
+        ImageOwner<float> im(0, oddDims, 1, 1);
+        size_t n = im.getNumElements();
+        for(size_t i=0; i<n; ++i) im.getPtr()[i] = (float)(i % 50) - 25.0f;
+        im.getPtr()[n - 1] = -42.5f;
+        im.getPtr()[n - 2] = 123.25f;
+
+        float mn = 0.0f, mx = 0.0f;
+        CudaCall_GetMinMax::run(im, mn, mx, 0);
+
+        TEST_ASSERT_MSG(mn == -42.5f, "Minimum value should be -42.5 for float image");
+        TEST_ASSERT_MSG(mx == 123.25f, "Maximum value should be 123.25 for float image");
+    }
+
+    // device = -1 (default auto device selection) must give exact results.
+    {
+        ImageOwner<uint8_t> im(0, dims, 1, 1);
+        for(size_t i=0; i<im.getNumElements(); ++i) im.getPtr()[i] = (uint8_t)(10 + (i % 200));
+
+        uint8_t mn = 0, mx = 0;
+        CudaCall_GetMinMax::run(im, mn, mx, -1);
+
+        TEST_ASSERT_MSG(mn == 10, "Minimum value should be 10 with device = -1");
+        TEST_ASSERT_MSG(mx == 209, "Maximum value should be 209 with device = -1");
+    }
+
     return true;
 }
 
