@@ -158,14 +158,18 @@ a **strict flag** turns fallback into an error; CI finally executes filters.
     - **Strict mode**: `HYDRA_REQUIRE_GPU=1` environment variable (following the existing `HYDRA_ENABLE_MUTEX` pattern
       in `src/c/ScriptCmds/HydraConfig.h`, surfaced via the `CheckConfig` command) makes implicit fallback an error
       instead of a warning. Useful for benchmarking and for pipelines where silent CPU execution would be misleading.
-- **Boundary-condition parity is non-negotiable — share the code, don't reimplement it**:
+- **Boundary-condition & math parity is non-negotiable — share the code, don't reimplement it (decided)**:
     - Move `KernelIterator` method bodies into the header and decorate with `HYDRA_HOST_DEVICE`.
       The class is pure `Vec` arithmetic with no CUDA intrinsics,
       so a CPU loop using the same iterator performs **bit-identical per-pixel arithmetic** for neighborhood ops.
-      Bitwise equality — not tolerance matching — becomes the test target.
+      Bitwise equality — not tolerance matching — becomes the test target (where reduction order permits).
     - Factor the fractional-coordinate trilinear accessor (`CudaImageContainer.cuh`, ~lines 46-100, hit by even-sized kernels)
       into a shared `HYDRA_HOST_DEVICE` free function (e.g. `src/c/Cuda/ImageSample.h`) used by both backends.
       This is exactly where silent divergence would hide.
+    - Share single-source `HYDRA_HOST_DEVICE` per-pixel kernel bodies (e.g. `evalMultiplySumPixel(...)`, `evalMaxFilterPixel(...)`)
+      parameterized over a lightweight image/kernel accessor so CUDA `__global__` wrappers and OpenMP CPU loops execute the exact same math.
+    - **Preserve exact current GPU behavior first; track kernel fixes second**: during CPU parity bring-up, match existing GPU behavior faithfully and defer pre-existing kernel quirk fixes (e.g. `CudaMeanAndVariance.cuh` variance formula `SQR(kernVal*inVal) - SQR(mu)`, `CudaEntropyFilter.cuh` `i < 255` histogram loop and `maxValue` bin clamping) to separate follow-up PRs once parity tests are green.
+      (`CudaGetMinMax.cuh` block-count truncation, power-of-2 reduction rounding, and partial-chunk retrieval bugs are already fixed on `develop`.)
 - **Parallelization**: OpenMP `parallel for` over a flattened output-pixel index
   (mirroring `GetThreadBlockCoordinate` on the GPU side).
   Skip the `ImageChunk` machinery on CPU — host RAM is the ceiling.
