@@ -22,6 +22,9 @@ The project consists of a core C++/CUDA library with bindings for:
 *   `src/c/Mex`: C++ source for the MATLAB MEX interface.
 *   `src/Python`: Source code for the Python package (`hydra_image_processor`).
 *   `src/MATLAB`: MATLAB toolbox code and wrappers.
+*   `cmake/`: CMake package config template (`hydra-config.cmake.in`).
+*   `ports/hydra/`: vcpkg overlay port (`vcpkg.json`, `portfile.cmake`).
+*   `scripts/`: Release helper scripts (`update-vcpkg-files.py`).
 *   `.github/workflows`: CI/CD workflows (`ci.yml`, `release.yml`, `matlab-multibuild.yml`).
 
 The conda-forge recipe lives in the external
@@ -60,7 +63,15 @@ cmake --preset VS64
 cmake --build --preset VS64-debug
 ```
 
-Or with Ninja directly:
+Or for a C++-only install / downstream `find_package(Hydra CONFIG REQUIRED)` consumer (`Hydra::Hydra` / `Hydra::HydraCudaStatic`):
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_CUDA_ARCHITECTURES=native -DHYDRA_BUILD_BINDINGS=OFF -DHYDRA_BUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX=install
+cmake --build build --config Release
+cmake --install build
+```
+
+Or with Ninja directly for the Python extension:
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_CUDA_ARCHITECTURES=native
