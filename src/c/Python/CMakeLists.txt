@@ -1,8 +1,8 @@
 # Setup pyd interface if Python was found
 add_library(HydraPy MODULE "")
 
-# Require c++11 and set build definition to PY_BUILD
-target_compile_features(HydraPy PRIVATE cxx_std_11)
+# Require c++17 and set build definition to PY_BUILD
+target_compile_features(HydraPy PRIVATE cxx_std_17)
 target_compile_definitions(HydraPy PRIVATE PY_BUILD)
 
 # Set USE_PROCESS_MUTEX if cmake variable is set
@@ -26,9 +26,6 @@ set_target_properties(HydraPy
 if ( WIN32 )
     set_target_properties(HydraPy PROPERTIES SUFFIX .pyd)
 endif()
-
-# Setup Python/NumPy include directories
-target_include_directories(HydraPy PRIVATE Python3::Python Python3::NumPy)
 
 # Setup src include directories
 target_include_directories(HydraPy

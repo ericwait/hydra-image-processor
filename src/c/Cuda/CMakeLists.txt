@@ -15,7 +15,6 @@ set(COMMON_INCLUDES
 set(COMMON_HEADERS
     BufferConversions.h
     CHelpers.h
-    CommandLineProgress.h
     CudaDeviceInfo.h
     CudaDeviceStats.h
     CudaUtilities.h

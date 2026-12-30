@@ -4,7 +4,7 @@ add_library(HydraMex MODULE "")
 # Set up custom post-build command to run MATLAB build scripts
 include(autoBuildMex.cmake)
 
-# Require c++11 and set build definition to MEX_BUILD
+# Require c++17 and set build definition to MEX_BUILD
 target_compile_features(HydraMex PRIVATE cxx_std_17)
 target_compile_definitions(HydraMex PRIVATE MEX_BUILD)
 
