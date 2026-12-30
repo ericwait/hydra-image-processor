@@ -10,6 +10,8 @@
 #include "Defines.h"
 #include "Vec.h"
 
+#include "Common/ElementWiseDifferenceKernel.h"
+
 #include <cuda_runtime.h>
 #include <limits>
 #include <omp.h>
@@ -23,8 +25,8 @@ __global__ void cudaElementWiseDifference(CudaImageContainer<PixelType1In> image
 	Vec<std::size_t> minDims = Vec<std::size_t>::min(image1In.getDims(), image2In.getDims());
 	if (threadCoordinate<minDims)
 	{
-		double outVal = ((double)(image1In(threadCoordinate)) - (double)(image2In(threadCoordinate)));
-		imageOut(threadCoordinate) = (PixelTypeOut)CLAMP(outVal, minValue, maxValue);
+		// Math shared with the CPU backend (Common/ElementWiseDifferenceKernel.h)
+		imageOut(threadCoordinate) = evalElementWiseDifferencePixel<PixelTypeOut>(image1In(threadCoordinate), image2In(threadCoordinate), minValue, maxValue);
 	}
 }
 

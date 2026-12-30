@@ -10,6 +10,8 @@
 #include "Defines.h"
 #include "Vec.h"
 
+#include "Common/MultiplySumKernel.h"
+
 #include <cuda_runtime.h>
 #include <limits>
 #include <omp.h>
@@ -22,45 +24,11 @@ __global__ void cudaMultiplySumBias(CudaImageContainer<PixelTypeIn> imageIn, Cud
 
 	if (threadCoordinate < imageIn.getDims())
 	{
-		KernelIterator kIt(threadCoordinate, imageIn.getDims(), constKernelMem.getDims());
-		double outVal = 0;
-		double biasVals = 0;
-		double normVal = 0;
-		double inVals = 0;
-		bool bias = true;
-		std::size_t numNeighborHood = 0;
-		Kernel* otherKern = &constOtherKernel;
-		if (constOtherKernel.dims == Vec<std::size_t>(0))
-		{
-			bias = false;
-			otherKern = &constKernelMem;
-		}
+		// An empty other-kernel means "no bias correction"
+		const bool hasOtherKern = !(constOtherKernel.dims == Vec<std::size_t>(0));
 
-		for (; !kIt.end(); ++kIt)
-		{
-			Vec<float> imInPos = kIt.getImageCoordinate();
-			double curVal = (double)imageIn(imInPos);
-			Vec<std::size_t> coord = kIt.getKernelCoordinate();
-			float kernVal = constKernelMem(coord);
-			float otherKernVal = (*otherKern)(coord);
-
-			if (kernVal != 0.0f)
-			{
-				outVal += curVal * kernVal;
-				biasVals += kernVal;
-				normVal += otherKernVal;
-				inVals += curVal;
-				++numNeighborHood;
-			}
-		}
-
-		if (bias)
-			outVal -= ((inVals / numNeighborHood) * biasVals);
-
-		if (normalize)
-			outVal /= normVal;
-
-		imageOut(threadCoordinate) = (PixelTypeOut)CLAMP(outVal, minValue, maxValue);
+		// Math shared with the CPU backend (Common/MultiplySumKernel.h)
+		imageOut(threadCoordinate) = evalMultiplySumBiasPixel<PixelTypeOut>(imageIn, constKernelMem, constOtherKernel, hasOtherKern, threadCoordinate, minValue, maxValue, normalize);
 	}
 }
 
@@ -72,28 +40,8 @@ __global__ void cudaMultiplySum(CudaImageContainer<PixelTypeIn> imageIn, CudaIma
 
 	if (threadCoordinate < imageIn.getDims())
 	{
-		KernelIterator kIt(threadCoordinate, imageIn.getDims(), constKernelMem.getDims());
-		double outVal = 0;
-		double normVal = 0;
-
-		for (; !kIt.end(); ++kIt)
-		{
-			Vec<float> imInPos = kIt.getImageCoordinate();
-			double curVal = (double)imageIn(imInPos);
-			Vec<std::size_t> coord = kIt.getKernelCoordinate();
-			float kernVal = constKernelMem(coord);
-
-			if (kernVal != 0.0f)
-			{
-				outVal += curVal * kernVal;
-				normVal += kernVal;
-			}
-		}
-
-		if (normalize)
-			outVal /= normVal;
-
-		imageOut(threadCoordinate) = (PixelTypeOut)CLAMP(outVal, minValue, maxValue);
+		// Math shared with the CPU backend (Common/MultiplySumKernel.h)
+		imageOut(threadCoordinate) = evalMultiplySumPixel<PixelTypeOut>(imageIn, constKernelMem, threadCoordinate, minValue, maxValue, normalize);
 	}
 }
 

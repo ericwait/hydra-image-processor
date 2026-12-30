@@ -32,13 +32,13 @@ __host__ Kernel::Kernel(std::size_t dimensions, float* values, int curDevice, st
 	load(Vec<std::size_t>(dimensions, 1, 1), values, startOffset);
 }
 
-__device__ float Kernel::operator[](std::size_t idx)
+__host__ __device__ float Kernel::operator[](std::size_t idx) const
 {
 	float val = cudaKernel[idx];
 	return val;
 }
 
-__device__ float Kernel::operator()(Vec<std::size_t> coordinate)
+__host__ __device__ float Kernel::operator()(Vec<std::size_t> coordinate) const
 {
 	std::size_t idx = dims.linearAddressAt(coordinate);
 	float val = cudaKernel[idx];

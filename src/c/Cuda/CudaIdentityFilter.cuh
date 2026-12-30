@@ -11,6 +11,8 @@
 #include "Defines.h"
 #include "Vec.h"
 
+#include "Common/IdentityKernel.h"
+
 #include <cuda_runtime.h>
 #include <limits>
 #include <omp.h>
@@ -23,7 +25,8 @@ __global__ void cudaIdentity(CudaImageContainer<PixelTypeIn> imageIn, CudaImageC
 
 	if ( threadCoordinate < imageIn.getDims() )
 	{
-		imageOut(threadCoordinate) = (PixelTypeOut)imageIn(threadCoordinate);
+		// Math shared with the CPU backend (Common/IdentityKernel.h)
+		imageOut(threadCoordinate) = evalIdentityPixel<PixelTypeOut>(imageIn(threadCoordinate));
 	}
 }
 

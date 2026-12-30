@@ -20,8 +20,11 @@ public:
 	__host__ __device__ float* getDevicePtr() { return cudaKernel; }
 	__host__ Kernel& getOffsetCopy(Vec<std::size_t> dimensions, std::size_t startOffset = 0);
 	__host__ __device__ Vec<std::size_t> getDims() const { return dims; }
-	__device__ float operator[](std::size_t idx);
-	__device__ float operator()(Vec<std::size_t> coordinate);
+	// const and __host__ __device__ so the shared HYDRA_HOST_DEVICE per-pixel
+	// evaluators (src/c/Common/) can take a `const Kernel&` under nvcc.
+	// The pointer is device memory: only dereference these in device code.
+	__host__ __device__ float operator[](std::size_t idx) const;
+	__host__ __device__ float operator()(Vec<std::size_t> coordinate) const;
 	
 //private:
 	__host__ __device__ Kernel() { init(); }
