@@ -35,7 +35,7 @@ and **throughput features** (no FFT, no cross-call GPU residency, no GPU-direct 
 | --- | --- | --- |
 | conda / mamba / pixi / uv | **Shipped for conda/mamba/pixi (`v4.0.0`)** via `conda-forge/hydra-image-processor-feedstock`, `scikit-build-core`, `ci.yml`, and `release.yml`. PyPI sdist was intentionally skipped; `pip`/`uv` wait for Step 3 CPU wheels. | Small (Step 3 CPU wheels) |
 | vcpkg / conan | **CMake install/export + overlay port ready** (`Hydra::Hydra` / `Hydra::HydraCudaStatic`, `ports/hydra/`, `scripts/update-vcpkg-files.py`). Verified with a standalone `find_package(Hydra CONFIG REQUIRED)` consumer. Port `SHA512` fills in on next tagged release; Conan and C ABI design note still open. | Small |
-| CPU fallback | C++: none — the build fails without the CUDA toolkit. Python: 100% `NotImplementedError` stubs. MATLAB: ~14/19 real toolbox fallbacks, but with divergent boundary behavior. | Medium — the dispatch seam makes it tractable |
+| CPU fallback | **All 19 C++ ops implemented on `feature/cpu-backend`** (pure C++17 `HYDRA_HOST_DEVICE` shared kernels, `CpuNotImplemented.h` removed, `CPU CI` matrix on Linux/Windows/macOS). Remaining: retire Python `local/core.py` stubs, deprecate MATLAB `+HIP/+Local`, publish CPU wheels / conda CPU variant. | Small |
 | Pipelining (vRAM residency) | Every API call is a full upload-compute-download round trip. Composites (Closure, Gaussian, LoG) already ping-pong on-device within one call, but nothing survives across calls. | Medium-far |
 | Additional filters / FFT | 19 compute commands today; zero FFT references; global ops (watershed, connected components) absent. Full candidate list now lives in [BACKLOG.md](BACKLOG.md). | Near for compositions, far for global ops |
 | C# + NuGet | Nothing. No `extern "C"` API (only mangled C++ templates over `ImageView<T>`), shared-lib target commented out, empty `.def` files. | Far — needs C ABI + shared lib (later phase) |
@@ -178,9 +178,16 @@ a **strict flag** turns fallback into an error; CI finally executes filters.
     0. **[Done on `feature/cpu-backend`]** Infrastructure: `HYDRA_CPU_ONLY`, header-only `HYDRA_HOST_DEVICE` `KernelIterator`, shared `ImageSample.h` + host accessors, `BackendDispatch` (`HYDRA_REQUIRE_GPU` + warning callbacks), `GenCommands.h` dispatch, `CpuNotImplemented.h` stubs.
     1. **[Done on `feature/cpu-backend`]** `MultiplySum` (validates shared `HYDRA_HOST_DEVICE` evaluator + even-kernel parity with `max_diff=0`), `Sum`, `GetMinMax`, `ElementWiseDifference`, `IdentityFilter`, plus `test_cpu_parity` (`CppCpuParityTest`).
     2. **[Done on `feature/cpu-backend`]** `MeanFilter`, `Gaussian` (separable, reuses `evalMultiplySumPixel` with `max_diff=0`), `MinFilter`, `MaxFilter`, `MedianFilter`, plus multi-platform CPU-only CI (`.github/workflows/cpu-ci.yml`).
-    3. Closure, Opener, LoG, HighPassFilter — pure compositions of waves 1-2.
-    4. StdFilter, VarFilter, EntropyFilter, WienerFilter.
-    5. NLMeans (largest single kernel, M).
+    3. **[Done on `feature/cpu-backend`]** `Closure`, `Opener`, `LoG`, `HighPassFilter` — pure compositions of waves 1-2 (plus shared `AddTwoImagesKernel.h`).
+    4. **[Done on `feature/cpu-backend`]** `StdFilter`, `VarFilter`, `EntropyFilter`, `WienerFilter` — shared `EntropyFilterKernel.h` (with bounds/NaN/zero-width safety guards) and `WienerFilterKernel.h`.
+    5. **[Done on `feature/cpu-backend`]** `NLMeans` — shared `NLMeansKernel.h`, separate output buffer on CPU (avoiding GPU in-place overwrite race), zero-allocation patch kernel. `CpuNotImplemented.h` removed; all 19 `SCR_CMD` operations now run on C++ CPU and in `.github/workflows/cpu-ci.yml` across Linux, Windows, and macOS.
+- **Tracked pre-existing GPU kernel quirks (deferred per parity-first decision)**:
+    - `CudaMeanAndVariance.cuh`: variance formula `SQR(kernVal*inVal) - SQR(mu)`; `StdFilter` can take `sqrt` of a tiny negative rounding error.
+    - `CudaEntropyFilter.cuh`: `i < 255` histogram loop omits bin 255, and `maxValue` lands in bin 256 (OOB stack write now safely dropped on both backends while keeping `count` unchanged).
+    - `CudaWienerFilter.cuh`: `var == 0` divides `0 / 0` (NaN); `cWienerFilter` declares min/max as `PixelTypeIn` against a `PixelTypeOut` buffer; `cudaMinMax` still has the non-power-of-2 block reduction bug already fixed in `cudaGetMinMax` and `cudaSum`.
+    - `CudaNLMeans.cuh`: `cudaNLMeans_mv` overwrites `imageOutMean` in-place while neighbor threads may still read it; zero-variance patch pairs divide by zero; `cNLMeans` leaks `kernelMem` and never calls `constKernelMem.clean()`.
+    - `CudaAddTwoImages.cuh`: `cAddTwoImages` launches its kernel with `(image2Factor, MIN_VAL, MAX_VAL)` in the `(minValue, maxValue, image2Factor)` slots (not in the command table; `LoG` calls the kernel directly).
+    - `CudaVarFilter.cuh`: `cVarFilter` sizes devices using `cudaStdFilter` (harmless copy-paste).
 - **Retire the language-native fallbacks** once the C++ backend covers them:
   delete the Python `local/core.py` stubs and the `_gpu_with_fallback` wrapper;
   deprecate MATLAB `+HIP/+Local` for one release with a warning
