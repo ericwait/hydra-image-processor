@@ -1,5 +1,6 @@
 #include "ScopedProcessMutex.h"
 
+#include <cstdio>
 #include <stdexcept>
 #include <memory>
 
@@ -42,7 +43,7 @@ std::string getProcessUser()
 	return outStr;
 }
 
-#elif defined(__linux__)
+#elif defined(__linux__) || defined(__APPLE__)
 #include <unistd.h>
 #include <sys/types.h>
 
@@ -50,9 +51,10 @@ std::string getProcessUser()
 {
 	uid_t uid = geteuid();
 
+	// A 32-bit uid is at most 10 decimal digits
 	const int MAXLEN = 10;
 	char uidStr[MAXLEN+1];
-	snprintf(uidStr, MAXLEN, "%d", uid);
+	std::snprintf(uidStr, sizeof(uidStr), "%u", static_cast<unsigned int>(uid));
 
 	return uidStr;
 }
