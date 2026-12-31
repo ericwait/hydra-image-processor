@@ -177,7 +177,7 @@ a **strict flag** turns fallback into an error; CI finally executes filters.
 - **Op implementation waves** (each op is S once the infrastructure exists):
     0. **[Done on `feature/cpu-backend`]** Infrastructure: `HYDRA_CPU_ONLY`, header-only `HYDRA_HOST_DEVICE` `KernelIterator`, shared `ImageSample.h` + host accessors, `BackendDispatch` (`HYDRA_REQUIRE_GPU` + warning callbacks), `GenCommands.h` dispatch, `CpuNotImplemented.h` stubs.
     1. **[Done on `feature/cpu-backend`]** `MultiplySum` (validates shared `HYDRA_HOST_DEVICE` evaluator + even-kernel parity with `max_diff=0`), `Sum`, `GetMinMax`, `ElementWiseDifference`, `IdentityFilter`, plus `test_cpu_parity` (`CppCpuParityTest`).
-    2. MeanFilter, Gaussian (separable, reuses MultiplySum machinery), MinFilter, MaxFilter, MedianFilter.
+    2. **[Done on `feature/cpu-backend`]** `MeanFilter`, `Gaussian` (separable, reuses `evalMultiplySumPixel` with `max_diff=0`), `MinFilter`, `MaxFilter`, `MedianFilter`, plus multi-platform CPU-only CI (`.github/workflows/cpu-ci.yml`).
     3. Closure, Opener, LoG, HighPassFilter — pure compositions of waves 1-2.
     4. StdFilter, VarFilter, EntropyFilter, WienerFilter.
     5. NLMeans (largest single kernel, M).
