@@ -1,0 +1,129 @@
+name: CPU CI
+
+# GPU-free build and test workflow: builds Hydra with -DHYDRA_CPU_ONLY=ON
+# (no CUDA toolkit required) on Linux, Windows, and macOS, runs CppCpuParityTest,
+# installs the Python package via scikit-build-core, and exercises Wave 1 +
+# Wave 2 operations plus fallback UX in Python.
+
+on:
+  push:
+    branches: [main, develop, "feature/*"]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+concurrency:
+  group: cpu-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cpu-build-test:
+    name: CPU build & test (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.12"]
+
+    defaults:
+      run:
+        shell: bash -el {0}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: Set up MSVC (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+          channels: conda-forge
+          conda-remove-defaults: "true"
+          activate-environment: ""
+
+      - name: Install build dependencies
+        run: conda install -y -c conda-forge python=${{ matrix.python }} cmake ninja "scikit-build-core>=0.10" numpy pip
+
+      - name: Install C/C++ compilers (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: conda install -y -c conda-forge c-compiler cxx-compiler
+
+      - name: Configure and build C++ CPU parity tests
+        run: |
+          cmake -S . -B build-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DHYDRA_CPU_ONLY=ON -DHYDRA_BUILD_TESTS=ON -DHYDRA_BUILD_BINDINGS=OFF
+          cmake --build build-cpu --target test_cpu_parity
+
+      - name: Run C++ CPU parity tests
+        run: ctest --test-dir build-cpu -V --output-on-failure
+
+      - name: Build and install Python package (CPU-only)
+        env:
+          CMAKE_GENERATOR: Ninja
+          CMAKE_ARGS: "-DHYDRA_CPU_ONLY=ON"
+        run: python -m pip install . --no-build-isolation -v
+
+      - name: Python CPU-only smoke and fallback UX test
+        run: |
+          python - <<'PY'
+          import os
+          import warnings
+          import numpy as np
+          import hydra_image_processor as hip
+          from hydra_image_processor import Hydra as raw_hydra
+
+          assert hip.device_count() == 0, f"expected 0 devices, got {hip.device_count()}"
+          cfg = hip.check_config()
+          cfg = cfg[0] if isinstance(cfg, list) else cfg
+          assert bool(cfg["CpuOnly"]) is True, cfg
+
+          img = np.arange(1, 65, dtype=np.float32).reshape(4, 4, 4)
+          img2 = np.ones_like(img)
+          kern = np.ones((3, 3, 3), dtype=np.float32)
+
+          # Explicit CPU (device=-2) must be silent even with HYDRA_REQUIRE_GPU=1
+          os.environ["HYDRA_REQUIRE_GPU"] = "1"
+          with warnings.catch_warnings(record=True) as w:
+              warnings.simplefilter("always")
+              assert np.array_equal(hip.identity_filter(img, device=-2), img)
+              assert hip.element_wise_difference(img, img2, device=-2).shape == img.shape
+              assert hip.get_min_max(img, device=-2) == (1.0, 64.0)
+              assert abs(hip.sum_array(img, device=-2) - img.sum()) <= 1e-3
+              assert hip.multiply_sum(img, kern, 1, device=-2).shape == img.shape
+              assert hip.mean_filter(img, kern, 1, device=-2).shape == img.shape
+              assert hip.min_filter(img, kern, 1, device=-2).shape == img.shape
+              assert hip.max_filter(img, kern, 1, device=-2).shape == img.shape
+              assert hip.median_filter(img, kern, 1, device=-2).shape == img.shape
+              assert hip.gaussian(img, [1.0, 1.0, 1.0], 1, device=-2).shape == img.shape
+              assert len(w) == 0, [str(x.message) for x in w]
+
+          # Implicit fallback (device=-1) with HYDRA_REQUIRE_GPU=1 must raise RuntimeError
+          try:
+              raw_hydra.IdentityFilter(img, -1)
+              raise AssertionError("expected RuntimeError with HYDRA_REQUIRE_GPU=1")
+          except RuntimeError as exc:
+              assert "HYDRA_REQUIRE_GPU" in str(exc), str(exc)
+
+          # Implicit fallback without HYDRA_REQUIRE_GPU warns with RuntimeWarning
+          os.environ.pop("HYDRA_REQUIRE_GPU", None)
+          with warnings.catch_warnings(record=True) as w:
+              warnings.simplefilter("always")
+              out = raw_hydra.Gaussian(img, [1.0, 1.0, 1.0], 1, -1)
+              assert out.shape == img.shape
+              assert any(issubclass(x.category, RuntimeWarning) for x in w), w
+
+          # -W error must propagate RuntimeWarning cleanly (not SystemError)
+          with warnings.catch_warnings():
+              warnings.simplefilter("error", RuntimeWarning)
+              try:
+                  raw_hydra.IdentityFilter(img, -1)
+                  raise AssertionError("expected RuntimeWarning under -W error")
+              except RuntimeWarning:
+                  pass
+
+          print("CPU CI SMOKE TEST PASSED")
+          PY
