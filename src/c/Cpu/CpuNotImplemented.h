@@ -27,12 +27,6 @@ namespace CpuBackend
 	}
 
 	template <class PixelTypeIn, class PixelTypeOut>
-	void cGaussian(ImageView<PixelTypeIn>, ImageView<PixelTypeOut>, Vec<double>, int = 1, int = -1)
-	{
-		throw std::runtime_error("Gaussian CPU backend is not yet implemented (planned in Step 3).");
-	}
-
-	template <class PixelTypeIn, class PixelTypeOut>
 	void cHighPassFilter(ImageView<PixelTypeIn>, ImageView<PixelTypeOut>, Vec<double>, int = -1)
 	{
 		throw std::runtime_error("HighPassFilter CPU backend is not yet implemented (planned in Step 3).");
@@ -43,30 +37,6 @@ namespace CpuBackend
 	void cLoG(ImageView<PixelTypeIn>, ImageView<float>, Vec<double>, int = -1)
 	{
 		throw std::runtime_error("LoG CPU backend is not yet implemented (planned in Step 3).");
-	}
-
-	template <class PixelTypeIn, class PixelTypeOut>
-	void cMaxFilter(ImageView<PixelTypeIn>, ImageView<PixelTypeOut>, ImageView<float>, int = 1, int = -1)
-	{
-		throw std::runtime_error("MaxFilter CPU backend is not yet implemented (planned in Step 3).");
-	}
-
-	template <class PixelTypeIn, class PixelTypeOut>
-	void cMeanFilter(ImageView<PixelTypeIn>, ImageView<PixelTypeOut>, ImageView<float>, int = 1, int = -1)
-	{
-		throw std::runtime_error("MeanFilter CPU backend is not yet implemented (planned in Step 3).");
-	}
-
-	template <class PixelTypeIn, class PixelTypeOut>
-	void cMedianFilter(ImageView<PixelTypeIn>, ImageView<PixelTypeOut>, ImageView<float>, int = 1, int = -1)
-	{
-		throw std::runtime_error("MedianFilter CPU backend is not yet implemented (planned in Step 3).");
-	}
-
-	template <class PixelTypeIn, class PixelTypeOut>
-	void cMinFilter(ImageView<PixelTypeIn>, ImageView<PixelTypeOut>, ImageView<float>, int = 1, int = -1)
-	{
-		throw std::runtime_error("MinFilter CPU backend is not yet implemented (planned in Step 3).");
 	}
 
 	// Window radii are int here even though the script command passes doubles

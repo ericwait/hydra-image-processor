@@ -110,8 +110,13 @@ set(CUDA_CPP_SOURCES
 # there is no CUDA backend at all.
 set(CPU_HEADERS
     ../Cpu/CpuElementWiseDifference.h
+    ../Cpu/CpuGaussian.h
     ../Cpu/CpuGetMinMax.h
     ../Cpu/CpuIdentityFilter.h
+    ../Cpu/CpuMaxFilter.h
+    ../Cpu/CpuMeanFilter.h
+    ../Cpu/CpuMedianFilter.h
+    ../Cpu/CpuMinFilter.h
     ../Cpu/CpuMultiplySum.h
     ../Cpu/CpuNotImplemented.h
     ../Cpu/CpuSum.h
@@ -122,6 +127,9 @@ set(CPU_HEADERS
 set(COMMON_KERNEL_HEADERS
     ../Common/ElementWiseDifferenceKernel.h
     ../Common/IdentityKernel.h
+    ../Common/MeanAndVarianceKernel.h
+    ../Common/MedianFilterKernel.h
+    ../Common/MinMaxFilterKernel.h
     ../Common/MultiplySumKernel.h
 )
 

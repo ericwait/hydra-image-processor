@@ -24,8 +24,13 @@
 
 // CPU drivers the generated stubs dispatch to (CpuBackend::*)
 #include "Cpu/CpuElementWiseDifference.h"
+#include "Cpu/CpuGaussian.h"
 #include "Cpu/CpuGetMinMax.h"
 #include "Cpu/CpuIdentityFilter.h"
+#include "Cpu/CpuMaxFilter.h"
+#include "Cpu/CpuMeanFilter.h"
+#include "Cpu/CpuMedianFilter.h"
+#include "Cpu/CpuMinFilter.h"
 #include "Cpu/CpuMultiplySum.h"
 #include "Cpu/CpuSum.h"
 

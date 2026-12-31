@@ -10,6 +10,8 @@
 #include "Defines.h"
 #include "Vec.h"
 
+#include "Common/MinMaxFilterKernel.h"
+
 #include <cuda_runtime.h>
 #include <limits>
 #include <omp.h>
@@ -22,23 +24,8 @@ __global__ void cudaMaxFilter(CudaImageContainer<PixelTypeIn> imageIn, CudaImage
 
 	if (threadCoordinate < imageIn.getDims())
 	{
-		KernelIterator kIt(threadCoordinate, imageIn.getDims(), constKernelMem.getDims());
-		double outVal = minValue;
-		for (; !kIt.end(); ++kIt)
-		{
-			Vec<float> imInPos = kIt.getImageCoordinate();
-			double inVal = (double)imageIn(imInPos);
-			Vec<std::size_t> coord = kIt.getKernelCoordinate();
-			float kernVal = constKernelMem(coord);
-
-			if (kernVal != 0.0f)
-			{
-				inVal = inVal*kernVal;
-				if (outVal < inVal)
-					outVal = inVal;
-			}
-		}
-		imageOut(threadCoordinate) = (PixelTypeOut)CLAMP(outVal, minValue, maxValue);
+		// Math shared with the CPU backend (Common/MinMaxFilterKernel.h)
+		imageOut(threadCoordinate) = evalMaxFilterPixel<PixelTypeOut>(imageIn, constKernelMem, threadCoordinate, minValue, maxValue);
 	}
 }
 

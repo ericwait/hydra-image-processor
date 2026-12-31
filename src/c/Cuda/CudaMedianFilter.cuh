@@ -10,64 +10,12 @@
 #include "Defines.h"
 #include "Vec.h"
 
+#include "Common/MedianFilterKernel.h"
+
 #include <cuda_runtime.h>
 #include <limits>
 #include <omp.h>
 #include <cstring>
-
-template <class PixelType>
-__device__ PixelType* SubDivide(PixelType* pB, PixelType* pE)
-{
-	PixelType* pPivot = --pE;
-	const PixelType pivot = *pPivot;
-
-	while (pB < pE)
-	{
-		if (*pB > pivot)
-		{
-			--pE;
-			PixelType temp = *pB;
-			*pB = *pE;
-			*pE = temp;
-		}
-		else
-			++pB;
-	}
-
-	PixelType temp = *pPivot;
-	*pPivot = *pE;
-	*pE = temp;
-
-	return pE;
-}
-
-template <class PixelType>
-__device__ void SelectElement(PixelType* pB, PixelType* pE, std::size_t k)
-{
-	while (true)
-	{
-		PixelType* pPivot = SubDivide(pB, pE);
-		std::size_t n = pPivot - pB;
-
-		if (n == k)
-			break;
-
-		if (n > k)
-			pE = pPivot;
-		else
-		{
-			pB = pPivot + 1;
-			k -= (n + 1);
-		}
-	}
-}
-
-template <class PixelType>
-__device__ PixelType cudaFindMedian(PixelType* vals, int numVals)
-{
-	SelectElement(vals, vals + numVals, numVals / 2);
-	return vals[numVals / 2];
-}
 
 template <class PixelTypeIn, class PixelTypeOut>
 __global__ void cudaMedianFilter(CudaImageContainer<PixelTypeIn> imageIn, CudaImageContainer<PixelTypeOut> imageOut, Kernel constKernelMem, PixelTypeOut minValue, PixelTypeOut maxValue)
@@ -83,24 +31,10 @@ __global__ void cudaMedianFilter(CudaImageContainer<PixelTypeIn> imageIn, CudaIm
 		Vec<std::size_t> blockDimVec(blockDim.x, blockDim.y, blockDim.z);
 		std::size_t linearThreadIdx = blockDimVec.linearAddressAt(Vec<std::size_t>(threadIdx.x, threadIdx.y, threadIdx.z));
 		int sharedMemOffset = linearThreadIdx*constKernelMem.getDims().product();
-		int kernelVolume = 0;
 
-		KernelIterator kIt(threadCoordinate, imageIn.getDims(), constKernelMem.getDims());
-		for (; !kIt.end(); ++kIt)
-		{
-			Vec<float> imInPos = kIt.getImageCoordinate();
-			double inVal = (double)imageIn(imInPos);
-			Vec<std::size_t> coord = kIt.getKernelCoordinate();
-			float kernVal = constKernelMem(coord);
-
-			if (kernVal != 0.0f)
-			{
-				vals[kernelVolume + sharedMemOffset] = inVal * kernVal;
-				++kernelVolume;
-			}
-		}
-		PixelTypeOut outVal = (PixelTypeOut)cudaFindMedian(vals + sharedMemOffset, kernelVolume);
-		imageOut(threadCoordinate) = CLAMP(outVal, minValue, maxValue);
+		// Math shared with the CPU backend (Common/MedianFilterKernel.h);
+		// each thread gets its own slice of the block's shared memory
+		imageOut(threadCoordinate) = evalMedianFilterPixel<PixelTypeOut>(imageIn, constKernelMem, threadCoordinate, vals + sharedMemOffset, minValue, maxValue);
 	}
 }
 

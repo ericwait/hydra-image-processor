@@ -10,6 +10,8 @@
 #include "Defines.h"
 #include "Vec.h"
 
+#include "Common/MeanAndVarianceKernel.h"
+
 #include <cuda_runtime.h>
 #include <limits>
 #include <omp.h>
@@ -17,46 +19,15 @@
 template <class PixelTypeIn>
 __device__ void deviceMean(Vec<std::size_t> threadCoordinate, CudaImageContainer<PixelTypeIn> &imageIn, Kernel &constKernelMem, double& mu)
 {
-	KernelIterator kIt(threadCoordinate, imageIn.getDims(), constKernelMem.getDims());
-	mu = 0;
-	std::size_t count = 0;
-	for (; !kIt.end(); ++kIt)
-	{
-		Vec<float> imInPos = kIt.getImageCoordinate();
-		double inVal = (double)imageIn(imInPos);
-		Vec<std::size_t> coord = kIt.getKernelCoordinate();
-		float kernVal = constKernelMem(coord);
-
-		if (kernVal != 0.0f)
-		{
-			mu += inVal * kernVal;
-			++count;
-		}
-	}
-	mu /= (double)count;
+	// Math shared with the CPU backend (Common/MeanAndVarianceKernel.h)
+	mu = evalMeanPixel(imageIn, constKernelMem, threadCoordinate);
 }
 
 template <class PixelTypeIn>
 __device__ void deviceVariance(Vec<std::size_t> threadCoordinate, CudaImageContainer<PixelTypeIn> &imageIn, Kernel &constKernelMem, double& varOut, double mu)
 {
-	KernelIterator kIt(threadCoordinate, imageIn.getDims(), constKernelMem.getDims());
-	varOut = 0;
-	std::size_t count = 0;
-	for (; !kIt.end(); ++kIt)
-	{
-		Vec<float> imInPos = kIt.getImageCoordinate();
-		double inVal = (double)imageIn(imInPos);
-		Vec<std::size_t> coord = kIt.getKernelCoordinate();
-		float kernVal = constKernelMem(coord);
-
-		if (kernVal != 0.0f)
-		{
-			varOut += SQR(kernVal*inVal) - SQR(mu);
-			++count;
-		}
-	}
-
-	varOut /= (double)count;
+	// Math shared with the CPU backend (Common/MeanAndVarianceKernel.h)
+	varOut = evalVariancePixel(imageIn, constKernelMem, threadCoordinate, mu);
 }
 
 template <class PixelTypeIn>
