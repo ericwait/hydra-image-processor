@@ -30,6 +30,17 @@ constexpr int HYDRA_DEVICE_CPU = -2;
 #define SIGN(x) (((x)>0) ? (1) : (((x)<0.000001 || (x)>-0.00001) ? (0) : (-1)))
 #define CLAMP(val,minVal,maxVal) ((val>=maxVal) ? (maxVal) : ((val<=minVal) ? (minVal) : (val)))
 
+// Saturating double -> PixelTypeOut cast. Compares in double so that bool
+// outputs do not trip MSVC C4804 (relational operators on bool).
+template <typename PixelTypeOut>
+HYDRA_HOST_DEVICE inline PixelTypeOut hydraClampCast(double val, PixelTypeOut minVal, PixelTypeOut maxVal)
+{
+	const double lo = static_cast<double>(minVal);
+	const double hi = static_cast<double>(maxVal);
+	const double clamped = (val >= hi) ? hi : ((val <= lo) ? lo : val);
+	return static_cast<PixelTypeOut>(clamped);
+}
+
 enum ReductionMethods
 {
 	REDUC_MEAN, REDUC_MEDIAN, REDUC_MIN, REDUC_MAX, REDUC_GAUS

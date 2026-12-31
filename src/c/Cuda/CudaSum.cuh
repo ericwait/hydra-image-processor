@@ -38,10 +38,24 @@ __global__ void cudaSum(const PixelTypeIn* arrayIn, OutType* arrayOut, std::size
 
 	__syncthreads();
 
-	for (int localStride=blockDim.x/2; localStride>0; localStride=localStride/2)
+	// The halving reduction below only covers a power-of-2 number of threads:
+	// fold any threads above the largest power of 2 down into it first.
+	int pow2 = 1;
+	while (pow2 * 2 <= (int)blockDim.x)
+		pow2 *= 2;
+
+	if ((int)blockDim.x > pow2)
 	{
-		if (threadIdx.x<localStride)
-			sums[threadIdx.x] += sums[threadIdx.x+localStride];
+		if ((int)threadIdx.x + pow2 < (int)blockDim.x)
+			sums[threadIdx.x] += sums[threadIdx.x + pow2];
+
+		__syncthreads();
+	}
+
+	for (int localStride = pow2 / 2; localStride > 0; localStride /= 2)
+	{
+		if ((int)threadIdx.x < localStride)
+			sums[threadIdx.x] += sums[threadIdx.x + localStride];
 
 		__syncthreads();
 	}

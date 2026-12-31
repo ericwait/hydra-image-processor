@@ -40,7 +40,7 @@ HYDRA_HOST_DEVICE inline PixelTypeOut evalMultiplySumPixel(const ImageAccessor& 
 	if (normalize)
 		outVal /= normVal;
 
-	return static_cast<PixelTypeOut>(CLAMP(outVal, minValue, maxValue));
+	return hydraClampCast<PixelTypeOut>(outVal, minValue, maxValue);
 }
 
 // MultiplySum with the neighborhood mean removed before weighting (used by
@@ -83,5 +83,5 @@ HYDRA_HOST_DEVICE inline PixelTypeOut evalMultiplySumBiasPixel(const ImageAccess
 	if (normalize)
 		outVal /= normVal;
 
-	return static_cast<PixelTypeOut>(CLAMP(outVal, minValue, maxValue));
+	return hydraClampCast<PixelTypeOut>(outVal, minValue, maxValue);
 }

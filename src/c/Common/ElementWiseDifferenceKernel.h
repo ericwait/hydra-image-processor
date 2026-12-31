@@ -11,5 +11,5 @@ template <class PixelTypeOut, class PixelType1In, class PixelType2In>
 HYDRA_HOST_DEVICE inline PixelTypeOut evalElementWiseDifferencePixel(PixelType1In a, PixelType2In b, PixelTypeOut minValue, PixelTypeOut maxValue)
 {
 	double outVal = static_cast<double>(a) - static_cast<double>(b);
-	return static_cast<PixelTypeOut>(CLAMP(outVal, minValue, maxValue));
+	return hydraClampCast<PixelTypeOut>(outVal, minValue, maxValue);
 }

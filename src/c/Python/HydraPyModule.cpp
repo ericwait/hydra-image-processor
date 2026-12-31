@@ -1,4 +1,5 @@
 #include <memory>
+#include <stdexcept>
 
 // This define forces inclusion of numpy symbols only in the Hydra_module.cpp file
 #define NUMPY_IMPORT_MODULE
@@ -56,7 +57,11 @@ MODULE_INIT_FUNC(Hydra)
 	import_array();
 
 	// Surface library warnings (e.g. CPU fallback) as Python RuntimeWarnings
-	hydraSetWarnCallback([](const char* msg) { PyErr_WarnEx(PyExc_RuntimeWarning, msg, 1); });
+	// (with -W error the warning becomes a pending Python exception: abort the call)
+	hydraSetWarnCallback([](const char* msg) {
+		if (PyErr_WarnEx(PyExc_RuntimeWarning, msg, 1) < 0)
+			throw std::runtime_error(msg);
+	});
 
 	return hydra_module;
 }
