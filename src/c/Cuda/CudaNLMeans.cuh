@@ -10,6 +10,9 @@
 #include "Defines.h"
 #include "Vec.h"
 
+#include "CudaMeanAndVariance.cuh"
+#include "Common/NLMeansKernel.h"
+
 #include <cuda_runtime.h>
 #include <limits>
 #include <omp.h>
@@ -26,42 +29,14 @@ __global__ void cudaNLMeans_mv(CudaImageContainer<PixelTypeIn> imageIn, CudaImag
 
 	if (threadCoordinate < imageIn.getDims())
 	{
-		Vec<int> searchVec = Vec<int>::min(Vec<int>(imageIn.getDims()) - 1, Vec<int>(searchWindowRadius));
+		// Math shared with the CPU backend (Common/NLMeansKernel.h).
+		// NOTE: the result overwrites this voxel's mean while other threads may
+		// still be reading it as a neighbor's patch mean, so on large images
+		// the output depends on thread scheduling. The CPU backend writes to a
+		// separate buffer instead.
+		const PixelTypeOut outVal = evalNLMeansMvPixel<PixelTypeOut>(imageIn, imageOutMean, imageVariance, threadCoordinate, h, searchWindowRadius, minValue, maxValue);
 
-		// 
-		float inputVal = (float)imageIn(threadCoordinate);
-		float inputMeanVal = (float)imageOutMean(threadCoordinate);
-		float inputVarVal = (float)imageVariance(threadCoordinate);
-		// 
-		double wMax = 0.;
-		double wAccumulator = 0.;
-		double outputAccumulator = 0.;
-		KernelIterator kIt(threadCoordinate, imageIn.getDims(), searchVec * 2 + 1);
-		for (; !kIt.end(); ++kIt)
-		{
-			Vec<float> kernelPos = kIt.getImageCoordinate();
-			if (kernelPos == threadCoordinate)
-				continue;
-
-			float kernelMeanVal = (float)imageOutMean(kernelPos);
-			float kernelVarVal = (float)imageVariance(kernelPos);
-			float kernelVal = (float)imageIn(kernelPos);
-
-			double w = SQR(inputMeanVal - kernelMeanVal) / (inputVarVal + kernelVarVal);
-			w= exp(-w / SQR(h));
-			if (w > wMax)
-				wMax = w;
-			wAccumulator += w;
-			outputAccumulator += w*kernelVal;
-		}
-		// add in the value at threadCoordinate, weighted by wMax
-		outputAccumulator += wMax * inputVal;
-		wAccumulator += wMax;
-
-		// now normalize
-		double outVal = outputAccumulator / wAccumulator;
-
-		imageOutMean(threadCoordinate) = (PixelTypeOut)CLAMP(outVal, minValue, maxValue);
+		imageOutMean(threadCoordinate) = outVal;
 	}
 } // cudaNLMeans_mv
 
@@ -134,9 +109,9 @@ __global__ void cudaNLMeans(CudaImageContainer<PixelTypeIn> imageIn, CudaImageCo
 		// now normalize
 		double outVal = outValAccumulator / wAccumulator;
 				
-		imageOut(threadCoordinate) = (PixelTypeOut)CLAMP(outVal, minValue, maxValue);
+		imageOut(threadCoordinate) = hydraClampCast<PixelTypeOut>(outVal, minValue, maxValue);
 	}
-} // cudaNLMeans 
+} // cudaNLMeans
 
 // this part is the templated function that gets called by the front end.
 // here be cpu

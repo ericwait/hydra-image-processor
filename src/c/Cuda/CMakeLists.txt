@@ -109,28 +109,40 @@ set(CUDA_CPP_SOURCES
 # CWrapperAutogen.cu; these translation units replace the .cu wrappers when
 # there is no CUDA backend at all.
 set(CPU_HEADERS
+    ../Cpu/CpuClosure.h
     ../Cpu/CpuElementWiseDifference.h
+    ../Cpu/CpuEntropyFilter.h
     ../Cpu/CpuGaussian.h
     ../Cpu/CpuGetMinMax.h
+    ../Cpu/CpuHighPassFilter.h
     ../Cpu/CpuIdentityFilter.h
+    ../Cpu/CpuLoG.h
     ../Cpu/CpuMaxFilter.h
     ../Cpu/CpuMeanFilter.h
     ../Cpu/CpuMedianFilter.h
     ../Cpu/CpuMinFilter.h
     ../Cpu/CpuMultiplySum.h
-    ../Cpu/CpuNotImplemented.h
+    ../Cpu/CpuNLMeans.h
+    ../Cpu/CpuOpener.h
+    ../Cpu/CpuStdFilter.h
     ../Cpu/CpuSum.h
+    ../Cpu/CpuVarFilter.h
+    ../Cpu/CpuWienerFilter.h
 )
 
 # Per-pixel kernel bodies (HYDRA_HOST_DEVICE) shared by the CUDA __global__
 # kernels and the CPU drivers. Internal implementation headers: not installed.
 set(COMMON_KERNEL_HEADERS
+    ../Common/AddTwoImagesKernel.h
     ../Common/ElementWiseDifferenceKernel.h
+    ../Common/EntropyFilterKernel.h
     ../Common/IdentityKernel.h
     ../Common/MeanAndVarianceKernel.h
     ../Common/MedianFilterKernel.h
     ../Common/MinMaxFilterKernel.h
     ../Common/MultiplySumKernel.h
+    ../Common/NLMeansKernel.h
+    ../Common/WienerFilterKernel.h
 )
 
 set(CPU_ONLY_CPP_SOURCES

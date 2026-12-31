@@ -11,6 +11,8 @@
 #include "Vec.h"
 #include "CudaGetMinMax.cuh"
 
+#include "Common/EntropyFilterKernel.h"
+
 #include <cuda_runtime.h>
 #include <limits>
 #include <omp.h>
@@ -23,37 +25,8 @@ __global__ void cudaEntropyFilter(CudaImageContainer<PixelTypeIn> imageIn, CudaI
 
 	if (threadCoordinate < imageIn.getDims())
 	{
-		unsigned int histogram[256];
-		double binWidth = (double)(maxValue - minValue) / 256.0;
-		for (int i = 0; i < 255; ++i)
-			histogram[i] = 0;
-
-		KernelIterator kIt(threadCoordinate, imageIn.getDims(), constKernelMem.getDims());
-		double outVal = 0;
-		unsigned int count = 0;
-		for (; !kIt.end(); ++kIt)
-		{
-			Vec<float> imInPos = kIt.getImageCoordinate();
-			double inVal = (double)imageIn(imInPos);
-			Vec<std::size_t> coord = kIt.getKernelCoordinate();
-			float kernVal = constKernelMem(coord);
-
-			if (kernVal != 0.0f)
-			{
-				int binNum = floor((double)(inVal * kernVal - minValue) / binWidth);
-				++(histogram[binNum]);
-				++count;
-			}
-		}
-
-		for (int i=0; i<255; ++i)
-		{
-			double val = (double)(histogram[i]) / (double)count;
-			if (val > 0)
-				outVal += val*log2(val);
-		}
-
-		imageOut(threadCoordinate) = (float)-outVal;
+		// Math shared with the CPU backend (Common/EntropyFilterKernel.h)
+		imageOut(threadCoordinate) = evalEntropyFilterPixel(imageIn, constKernelMem, threadCoordinate, minValue, maxValue);
 	}
 }
 

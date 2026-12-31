@@ -48,11 +48,12 @@ __global__ void cudaMeanAndVariance(CudaImageContainer<PixelTypeIn> imageIn, Cud
 
 	if (threadCoordinate < imageIn.getDims())
 	{
-		double mu = 0.0, var = 0.0;
-		deviceMeanAndVariance(threadCoordinate, imageIn, constKernelMem, mu, var);
+		// Math shared with the CPU backend (Common/MeanAndVarianceKernel.h)
+		const double mu = evalMeanPixel(imageIn, constKernelMem, threadCoordinate);
+		const double var = evalVariancePixel(imageIn, constKernelMem, threadCoordinate, mu);
 
-		muOut(threadCoordinate) = (PixelTypeOut)CLAMP(mu, minValue, maxValue);
-		varOut(threadCoordinate) = (PixelTypeOut)CLAMP(var, minValue, maxValue);
+		muOut(threadCoordinate) = hydraClampCast<PixelTypeOut>(mu, minValue, maxValue);
+		varOut(threadCoordinate) = hydraClampCast<PixelTypeOut>(var, minValue, maxValue);
 	}
 }
 
@@ -67,8 +68,8 @@ __global__ void cudaMeanAndStd(CudaImageContainer<PixelTypeIn> imageIn, CudaImag
 		double mu = 0.0, var = 0.0;
 		deviceMeanAndVariance(threadCoordinate, imageIn, constKernelMem, mu, var);
 
-		muOut(threadCoordinate) = (PixelTypeOut)CLAMP(mu, minValue, maxValue);
-		varOut(threadCoordinate) = (PixelTypeOut)CLAMP(sqrt(var), minValue, maxValue);
+		muOut(threadCoordinate) = hydraClampCast<PixelTypeOut>(mu, minValue, maxValue);
+		varOut(threadCoordinate) = hydraClampCast<PixelTypeOut>(sqrt(var), minValue, maxValue);
 	}
 }
 

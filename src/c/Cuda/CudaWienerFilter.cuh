@@ -11,6 +11,7 @@
 #include "Vec.h"
 
 #include "CudaMeanAndVariance.cuh"
+#include "Common/WienerFilterKernel.h"
 
 #include <cuda_runtime.h>
 #include <limits>
@@ -24,14 +25,8 @@ __global__ void cudaWienerFilter(CudaImageContainer<PixelTypeIn> imageIn, CudaIm
 
 	if (threadCoordinate < imageIn.getDims())
 	{
-		double mu = 0.0, var = 0.0;
-		deviceMeanAndVariance(threadCoordinate, imageIn, constKernelMem, mu, var);
-
-		double factor = MAX(0.0, var - noiseVariance) / var;
-
-		double outVal = mu + factor * (imageIn(threadCoordinate) - mu);
-
-		imageOut(threadCoordinate) = (PixelTypeOut)CLAMP(outVal, minValue, maxValue);
+		// Math shared with the CPU backend (Common/WienerFilterKernel.h)
+		imageOut(threadCoordinate) = evalWienerFilterPixel<PixelTypeOut>(imageIn, constKernelMem, threadCoordinate, noiseVariance, minValue, maxValue);
 	}
 }
 

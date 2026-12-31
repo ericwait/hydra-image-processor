@@ -11,6 +11,7 @@
 #include "Vec.h"
 
 #include "CudaMeanAndVariance.cuh"
+#include "Common/MeanAndVarianceKernel.h"
 
 #include <cuda_runtime.h>
 #include <limits>
@@ -24,10 +25,11 @@ __global__ void cudaVarFilter(CudaImageContainer<PixelTypeIn> imageIn, CudaImage
 
 	if (threadCoordinate < imageIn.getDims())
 	{
-		double mu = 0.0, var = 0.0;
-		deviceMeanAndVariance(threadCoordinate, imageIn, constKernelMem, mu, var);
+		// Math shared with the CPU backend (Common/MeanAndVarianceKernel.h)
+		const double mu = evalMeanPixel(imageIn, constKernelMem, threadCoordinate);
+		const double var = evalVariancePixel(imageIn, constKernelMem, threadCoordinate, mu);
 
-		imageOut(threadCoordinate) = (PixelTypeOut)CLAMP(var, minValue, maxValue);
+		imageOut(threadCoordinate) = hydraClampCast<PixelTypeOut>(var, minValue, maxValue);
 	}
 }
 

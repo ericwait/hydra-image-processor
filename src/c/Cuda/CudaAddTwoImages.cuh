@@ -10,6 +10,8 @@
 #include "Defines.h"
 #include "Vec.h"
 
+#include "Common/AddTwoImagesKernel.h"
+
 #include <cuda_runtime.h>
 #include <limits>
 #include <omp.h>
@@ -22,10 +24,8 @@ __global__ void cudaAddTwoImages(CudaImageContainer<PixelTypeIn1> imageIn1, Cuda
 
 	if (threadCoordinate < imageIn1.getDims() && threadCoordinate<imageIn2.getDims())
 	{
-		double val = imageIn2(threadCoordinate)*image2Factor;
-		val += imageIn1(threadCoordinate);
-
-		imageOut(threadCoordinate) = (PixelTypeOut)CLAMP(val, minValue, maxValue);
+		// Math shared with the CPU backend (Common/AddTwoImagesKernel.h)
+		imageOut(threadCoordinate) = evalAddTwoImagesPixel<PixelTypeOut>(imageIn1, imageIn2, threadCoordinate, minValue, maxValue, image2Factor);
 	}
 }
 
